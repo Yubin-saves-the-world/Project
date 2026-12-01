@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'dart:async';
 import 'dart:convert';
 
@@ -77,6 +78,7 @@ class ApiClient {
     Map<String, dynamic>? body,
     bool authorized = true,
     Duration? timeout,
+    Map<String, String>? headers,
   }) async {
     if (authorized) beforeAuthorizedRequest?.call(method, path);
     var token = authorized ? await tokens.read() : null;
@@ -84,8 +86,33 @@ class ApiClient {
     token = authorized ? await tokens.read() : null;
     final request = http.Request(method, Uri.parse('$_baseUrl$path'))
       ..headers.addAll(ApiContract.jsonHeaders(token));
+    if (headers != null) request.headers.addAll(headers);
     if (body != null) request.body = jsonEncode(body);
     return _send(request, token, timeout);
+  }
+
+  Future<Uint8List> download(String path) async {
+    beforeAuthorizedRequest?.call('GET', path);
+    var token = await tokens.read();
+    if (token != null) await _tryRefresh(token);
+    token = await tokens.read();
+    final request = http.Request('GET', Uri.parse('$_baseUrl$path'))
+      ..headers.addAll(ApiContract.jsonHeaders(token));
+    final http.Response response;
+    try {
+      response = await (() async => http.Response.fromStream(
+        await _client.send(request),
+      ))().timeout(timeout);
+    } on TimeoutException {
+      throw StateError('서버 응답이 늦어요. 잠시 후 다시 시도해 주세요.');
+    } on http.ClientException {
+      throw StateError('서버에 연결하지 못했어요. 네트워크를 확인해 주세요.');
+    }
+    if (response.statusCode == 401 && token != null) await _expire(token);
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      return response.bodyBytes;
+    }
+    throw StateError('파일을 불러오지 못했어요.');
   }
 
   Future<Map<String, dynamic>?> upload(

@@ -12,6 +12,8 @@ class HomeServerDependencies {
     this.exercises,
     this.workouts,
     this.onAccessRequired,
+    this.protectedDates,
+    this.gemBalance,
   });
   final HomeServerRepository repository;
   final RoutineRepository routines;
@@ -19,4 +21,6 @@ class HomeServerDependencies {
   final ExerciseRepository? exercises;
   final WorkoutDependencies? workouts;
   final void Function()? onAccessRequired;
+  final Future<Set<String>> Function()? protectedDates;
+  final Future<int?> Function()? gemBalance;
 }

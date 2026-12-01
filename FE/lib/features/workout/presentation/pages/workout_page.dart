@@ -1,8 +1,10 @@
+import '../../../../ui/core/widgets/dialog_actions.dart';
 import 'workout_summary_page.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../../../ui/core/widgets/design_reference_page.dart';
 import '../../../../ui/core/widgets/management_page.dart';
+import '../../../../ui/core/widgets/mascot.dart';
 import '../../../body_analysis/presentation/pages/analysis_run_page.dart'
     show AnalysisPanel;
 import '../../data/workout_repository.dart';
@@ -86,14 +88,17 @@ class _WorkoutPageState extends State<WorkoutPage> with WidgetsBindingObserver {
           title: Text(title),
           content: Text(text),
           actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(c, false),
-              child: const Text('취소'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(c, true),
-              child: const Text('확인'),
-            ),
+            DialogActions([
+              DialogChoice(
+                child: const Text('취소'),
+                onPressed: () => Navigator.pop(c, false),
+              ),
+              DialogChoice(
+                child: const Text('확인'),
+                onPressed: () => Navigator.pop(c, true),
+                primary: true,
+              ),
+            ]),
           ],
         ),
       ) ??
@@ -187,6 +192,10 @@ class _WorkoutPageState extends State<WorkoutPage> with WidgetsBindingObserver {
                     if (model.loading)
                       const Center(child: CircularProgressIndicator())
                     else if (model.log case final log?) ...[
+                      if (MediaQuery.textScalerOf(context).scale(1) <= 1.15) ...[
+                        const KkanyangStrip(pool: 'workoutMid', height: 76),
+                        const SizedBox(height: 16),
+                      ],
                       Text(
                         log.name,
                         style: ReferenceStyle.text(

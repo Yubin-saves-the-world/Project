@@ -8,6 +8,7 @@ import 'community_widgets.dart';
 import 'community_detail_page.dart';
 import 'community_editor_page.dart';
 import 'community_safety_pages.dart';
+import '../../../ui/core/widgets/mascot.dart';
 
 class CommunityPage extends StatefulWidget {
   const CommunityPage({super.key, this.dependencies, this.isActive = false});
@@ -255,12 +256,12 @@ class _CommunityPageState extends State<CommunityPage>
                                 ),
                               if (!model.loading &&
                                   model.error == null &&
-                                  model.visible.isEmpty)
-                                CommunityNotice(
-                                  model.query.isEmpty
-                                      ? '아직 게시글이 없어요. 첫 이야기를 남겨 보세요.'
-                                      : '불러온 게시글에 검색 결과가 없어요.',
-                                ),
+                                  model.visible.isEmpty) ...[
+                                if (model.query.isEmpty)
+                                  const KkanyangStrip(pool: 'emptyCommunity', height: 72)
+                                else
+                                  const CommunityNotice('불러온 게시글에 검색 결과가 없어요.'),
+                              ],
                               for (final post in model.visible)
                                 Padding(
                                   padding: const EdgeInsets.only(bottom: 12),
@@ -343,9 +344,9 @@ class _PostCard extends StatelessWidget {
         color: communityCard,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
-          side: BorderSide(
-            color: post.pinned ? AppColors.accentBorder : communityBorder,
-          ),
+          side: post.pinned
+              ? const BorderSide(color: AppColors.accentBorder)
+              : BorderSide.none,
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(

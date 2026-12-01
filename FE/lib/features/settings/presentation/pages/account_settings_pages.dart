@@ -1,3 +1,4 @@
+import '../../../../ui/core/widgets/dialog_actions.dart';
 import '../../../photos/data/models/body_photo.dart';
 import 'package:flutter/material.dart';
 import '../../../../core/media/image_picker_service.dart';
@@ -217,14 +218,17 @@ class PrivacySettingsPage extends StatelessWidget {
                 : '진행 중인 분석이 취소돼요. 새로운 AI 분석·루틴 생성은 제한되며, 이미 만들어진 기록과 결과는 계속 볼 수 있어요.',
           ),
           actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(c, false),
-              child: const Text('취소'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(c, true),
-              child: const Text('철회'),
-            ),
+            DialogActions([
+              DialogChoice(
+                child: const Text('취소'),
+                onPressed: () => Navigator.pop(c, false),
+              ),
+              DialogChoice(
+                child: const Text('철회'),
+                onPressed: () => Navigator.pop(c, true),
+                primary: true,
+              ),
+            ]),
           ],
         ),
       );
@@ -349,14 +353,17 @@ class _DeleteFormState extends State<_DeleteForm> {
           title: const Text('정말 탈퇴할까요?'),
           content: const Text('계정과 개인정보·사진·분석·운동 기록이 삭제되며 되돌릴 수 없어요.'),
           actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(c, false),
-              child: const Text('취소'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(c, true),
-              child: const Text('탈퇴하기'),
-            ),
+            DialogActions([
+              DialogChoice(
+                child: const Text('취소'),
+                onPressed: () => Navigator.pop(c, false),
+              ),
+              DialogChoice(
+                child: const Text('탈퇴하기'),
+                onPressed: () => Navigator.pop(c, true),
+                primary: true,
+              ),
+            ]),
           ],
         ),
       );

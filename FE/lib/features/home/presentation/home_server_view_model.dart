@@ -69,8 +69,10 @@ class HomeServerViewModel extends ChangeNotifier {
   ServerWorkoutPage? stats;
   Set<String> completedDates = {};
   Set<String> _historyDates = {};
+  Set<String> _protectedDates = {};
   List<ServerWorkoutRecord> active = [];
   int? analysisCount;
+  int? gems;
   Map<String, int> choices = {};
   final _pendingManualClear = <String>{};
   final routines = <String, RecommendedRoutine>{};
@@ -109,9 +111,13 @@ class HomeServerViewModel extends ChangeNotifier {
       date = date.subtract(const Duration(days: 1));
     }
     var count = 0;
-    while (!date.isBefore(earliest) &&
-        _historyDates.contains(routineDateKey(date))) {
-      count++;
+    while (!date.isBefore(earliest)) {
+      final key = routineDateKey(date);
+      if (_historyDates.contains(key)) {
+        count++;
+      } else if (!_protectedDates.contains(key)) {
+        break;
+      }
       date = date.subtract(const Duration(days: 1));
     }
     return (count, count > 0 && date.isBefore(earliest));
@@ -225,6 +231,16 @@ class HomeServerViewModel extends ChangeNotifier {
       active = results[3] as List<ServerWorkoutRecord>;
       activeLoaded = true;
       _historyDates = (results[6] as ServerWorkoutPage).dates;
+      try {
+        _protectedDates = await dependencies.protectedDates?.call() ?? {};
+      } catch (_) {
+        _protectedDates = {};
+      }
+      try {
+        gems = await dependencies.gemBalance?.call();
+      } catch (_) {
+        gems = null;
+      }
       analysisCount = results[4] as int;
       final loadedChoices = Map<String, int>.of(results[5] as Map<String, int>);
       if (_pendingManualClear.isNotEmpty) {

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../profile_form_controller.dart';
 import '../../../../core/validation/input_validators.dart';
 import '../../../../ui/core/widgets/design_reference_page.dart';
+import '../../../../ui/core/widgets/mascot.dart';
 import '../../data/models/body_profile.dart';
 
 class ProfileFormPage extends StatefulWidget {
@@ -375,7 +376,12 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
               textAlign: TextAlign.center,
               style: ReferenceStyle.text(12, 18, color: ReferenceStyle.muted),
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: 12),
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 24),
+              child: KkanyangStrip(pool: 'profileForm', height: 72),
+            ),
+            const SizedBox(height: 16),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 24),
               child: Column(

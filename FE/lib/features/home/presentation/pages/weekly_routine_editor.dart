@@ -313,7 +313,7 @@ class _WeeklyRoutineEditorState extends State<WeeklyRoutineEditor> {
             onPressed: widget.model.busy
                 ? null
                 : () => Navigator.maybePop(context),
-            icon: const AppIcon(Icons.arrow_back_ios_new_rounded, size: 20),
+            icon: const AppIcon(Icons.arrow_back_rounded),
           ),
           title: Text(editing ? '일정 수정' : '일정 만들기'),
         ),

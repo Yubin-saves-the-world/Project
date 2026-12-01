@@ -56,6 +56,17 @@ class OnboardingViewModel extends ChangeNotifier
 
   String? emailVerificationToken;
   String? _verifiedEmail;
+  String? _devVerifiedEmail;
+
+  bool get emailVerified {
+    final target = email.trim().toLowerCase();
+    if (!usesRealEmailVerification) return _devVerifiedEmail == target;
+    return emailVerificationToken != null &&
+        _verifiedEmail == target &&
+        _verificationExpiresAt != null &&
+        _now().isBefore(_verificationExpiresAt!);
+  }
+
   DateTime? _verificationExpiresAt;
   String? verificationError;
   @override
@@ -84,11 +95,14 @@ class OnboardingViewModel extends ChangeNotifier
     verificationError = null;
     final target = emailInput.trim().toLowerCase();
     if (!usesRealEmailVerification) {
-      return verificationError =
+      verificationError =
           (emailVerification as DevelopmentEmailVerification).validate(
             target,
             code,
           );
+      _devVerifiedEmail = verificationError == null ? target : null;
+      _notify();
+      return verificationError;
     }
     if (emailVerificationToken != null &&
         _verifiedEmail == target &&
@@ -120,6 +134,7 @@ class OnboardingViewModel extends ChangeNotifier
     verificationCode = '';
     emailVerificationToken = null;
     _verifiedEmail = null;
+    _devVerifiedEmail = null;
     _verificationExpiresAt = null;
     verificationError = null;
     fieldErrors = {};

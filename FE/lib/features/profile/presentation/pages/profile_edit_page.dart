@@ -1,3 +1,4 @@
+import '../../../../ui/core/widgets/compact_button.dart';
 import 'package:flutter/material.dart';
 import '../../../../ui/core/theme/app_colors.dart';
 import '../../data/profile_repository.dart';
@@ -39,9 +40,10 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
                           style: const TextStyle(color: AppColors.error),
                         ),
                         const SizedBox(height: 16),
-                        FilledButton(
+                        CompactButton(
+                          '다시 시도',
                           onPressed: model.load,
-                          child: const Text('다시 시도'),
+                          kind: CompactButtonKind.outline,
                         ),
                       ],
                     ),

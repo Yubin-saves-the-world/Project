@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fe/ui/core/theme/app_theme.dart';
@@ -139,7 +138,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
-  testWidgets('홈 프로필 버튼은 알림 버튼과 같은 크기와 외곽선을 사용한다', (tester) async {
+  testWidgets('홈 프로필 버튼은 이름표가 있고 동작 없는 알림 버튼은 없다', (tester) async {
     tester.view.physicalSize = const Size(393, 852);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -157,25 +156,9 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    final profile = find.byWidgetPredicate(
-      (w) => w is IconButton && w.tooltip == '마이페이지',
-    );
-    final bell = find.byWidgetPredicate(
-      (w) => w is IconButton && w.tooltip == '알림',
-    );
-    expect(tester.getSize(profile), tester.getSize(bell));
-    final a = tester.widget<IconButton>(profile),
-        b = tester.widget<IconButton>(bell);
-    expect(a.style!.side!.resolve({}), b.style!.side!.resolve({}));
-    final person = tester.widget<SvgPicture>(
-      find.descendant(of: profile, matching: find.byType(SvgPicture)),
-    );
-    final notification = tester.widget<SvgPicture>(
-      find.descendant(of: bell, matching: find.byType(SvgPicture)),
-    );
-    expect(person.colorFilter, notification.colorFilter);
-    expect(person.width, 20);
-    expect(person.height, 20);
+    expect(find.byTooltip('마이페이지'), findsOneWidget);
+    expect(find.text('내 정보'), findsOneWidget);
+    expect(find.byTooltip('알림'), findsNothing);
     await capture(tester, 'home-header-matched-icons');
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());

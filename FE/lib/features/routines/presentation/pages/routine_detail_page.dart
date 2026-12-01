@@ -1,3 +1,4 @@
+import '../../../../ui/core/widgets/dialog_actions.dart';
 import '../../../workout/presentation/pages/workout_page.dart';
 import '../../../workout/presentation/workout_dependencies.dart';
 import 'package:flutter/material.dart';
@@ -54,14 +55,17 @@ class _RoutineDetailPageState extends State<RoutineDetailPage> {
               : '이 날짜의 추천 루틴을 다시 예정 상태로 바꿔요. 직접 만든 일정은 유지돼요.',
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('취소'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(skip ? '건너뛰기' : '되돌리기'),
-          ),
+          DialogActions([
+            DialogChoice(
+              child: const Text('취소'),
+              onPressed: () => Navigator.pop(context, false),
+            ),
+            DialogChoice(
+              child: Text(skip ? '건너뛰기' : '되돌리기'),
+              onPressed: () => Navigator.pop(context, true),
+              primary: true,
+            ),
+          ]),
         ],
       ),
     );

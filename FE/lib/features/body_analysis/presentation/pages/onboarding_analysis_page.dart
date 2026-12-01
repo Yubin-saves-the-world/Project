@@ -1,3 +1,4 @@
+import '../../../../ui/core/widgets/dialog_actions.dart';
 import '../../../../ui/core/widgets/app_icon.dart';
 import '../../../../ui/core/widgets/edit_icon.dart';
 import 'package:flutter/material.dart';
@@ -142,10 +143,13 @@ class _OnboardingAnalysisPageState extends State<OnboardingAnalysisPage> {
           title: const Text('글 분석 준비 중'),
           content: const Text('현재는 사진으로 체형을 분석할 수 있어요.'),
           actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('확인'),
-            ),
+            DialogActions([
+              DialogChoice(
+                child: const Text('확인'),
+                onPressed: () => Navigator.pop(context),
+                primary: true,
+              ),
+            ]),
           ],
         ),
       );
@@ -306,13 +310,8 @@ class _OnboardingAnalysisPageState extends State<OnboardingAnalysisPage> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'SHOOTING GUIDE',
-          style: ReferenceStyle.text(
-            10,
-            15,
-            spacing: 1.3,
-            color: ReferenceStyle.muted,
-          ),
+          '촬영 가이드',
+          style: ReferenceStyle.text(14, 21, weight: FontWeight.w500),
         ),
         const SizedBox(height: 12),
         for (final text in [

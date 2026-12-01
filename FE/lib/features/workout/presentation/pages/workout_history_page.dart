@@ -1,7 +1,9 @@
 import '../../../../ui/core/widgets/app_icon.dart';
+import '../../../../ui/core/theme/app_colors.dart';
 import 'package:flutter/material.dart';
 import '../../../../ui/core/widgets/app_scaffold.dart';
 import '../../../../ui/core/widgets/empty_view.dart';
+import '../../../../ui/core/widgets/mascot.dart';
 import '../../../../ui/core/widgets/management_page.dart';
 import '../../../../ui/core/widgets/design_reference_page.dart';
 import '../../../body_analysis/presentation/pages/analysis_run_page.dart'
@@ -22,18 +24,22 @@ class WorkoutHistoryPage extends StatefulWidget {
     this.today,
     this.isActive = true,
     this.refreshToken = 0,
+    this.showBack = true,
   });
   final HomeServerDependencies? server;
   final HomeViewModel? local;
   final DateTime? initialDate, today;
   final bool isActive;
   final int refreshToken;
+  final bool showBack;
   @override
   State<WorkoutHistoryPage> createState() => _WorkoutHistoryPageState();
 }
 
 class _WorkoutHistoryPageState extends State<WorkoutHistoryPage>
     with WidgetsBindingObserver {
+  bool _monthOpen = false;
+
   WorkoutHistoryViewModel? model;
   @override
   void initState() {
@@ -102,6 +108,7 @@ class _WorkoutHistoryPageState extends State<WorkoutHistoryPage>
       listenable: m,
       builder: (context, _) => ManagementPage(
         title: '운동 기록',
+        showBack: widget.showBack,
         body: RefreshIndicator(
           onRefresh: m.refresh,
           child: ListView(
@@ -159,6 +166,19 @@ class _WorkoutHistoryPageState extends State<WorkoutHistoryPage>
               ),
               const SizedBox(height: 8),
               ..._weeks(m),
+              Center(
+                child: TextButton.icon(
+                  key: const Key('record-month-toggle'),
+                  onPressed: () => setState(() => _monthOpen = !_monthOpen),
+                  icon: AppIcon(
+                    _monthOpen
+                        ? Icons.keyboard_arrow_up_rounded
+                        : Icons.keyboard_arrow_down_rounded,
+                    size: 18,
+                  ),
+                  label: Text(_monthOpen ? '한 주만 보기' : '한 달 전체 보기'),
+                ),
+              ),
               if (m.monthLoading)
                 const LinearProgressIndicator()
               else if (m.monthError != null) ...[
@@ -168,6 +188,19 @@ class _WorkoutHistoryPageState extends State<WorkoutHistoryPage>
                   child: const Text('월 기록 다시 확인'),
                 ),
               ] else if (m.summary case final summary?)
+                if (summary.count == 0)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(
+                      '이번 달은 아직 완료한 운동이 없어요.',
+                      style: ReferenceStyle.text(
+                        13,
+                        20,
+                        color: ReferenceStyle.muted,
+                      ),
+                    ),
+                  )
+                else
                 Padding(
                   padding: const EdgeInsets.only(top: 12),
                   child: AnalysisPanel(
@@ -185,7 +218,7 @@ class _WorkoutHistoryPageState extends State<WorkoutHistoryPage>
                         '${summary.dates.length}일 · ${summary.count}개 기록 · ${summary.sets}세트',
                       ),
                       Text(
-                        '총 볼륨 ${summary.volume}kg · 운동 시간 ${summary.seconds == null ? '확인 필요' : '${summary.seconds! ~/ 60}분'}',
+                        '총 볼륨 ${summary.volume}kg${summary.seconds == null ? '' : ' · 운동 시간 ${summary.seconds! ~/ 60}분'}',
                         style: ReferenceStyle.text(
                           12,
                           18,
@@ -195,12 +228,7 @@ class _WorkoutHistoryPageState extends State<WorkoutHistoryPage>
                     ],
                   ),
                 ),
-              const SizedBox(height: 8),
-              const Text(
-                '파란 점은 완료한 운동이 있는 날이에요.',
-                style: TextStyle(fontSize: 12, color: ReferenceStyle.muted),
-              ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 28),
               Text(
                 '${m.selected.month}월 ${m.selected.day}일 운동 기록',
                 style: ReferenceStyle.text(18, 26, weight: FontWeight.w500),
@@ -226,16 +254,16 @@ class _WorkoutHistoryPageState extends State<WorkoutHistoryPage>
               if (m.dayLoading)
                 const Center(child: CircularProgressIndicator())
               else ...[
-                if (m.dayError == null && m.items.isEmpty)
-                  const Text('선택한 조건의 운동 기록이 없어요.'),
+                if (m.dayError == null && m.items.isEmpty) ...[
+                  const KkanyangStrip(pool: 'emptyRecord', height: 72),
+                ],
                 for (final record in m.items)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 12),
                     child: Material(
-                      color: Colors.white,
+                      color: AppColors.soft,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(16),
-                        side: const BorderSide(color: ReferenceStyle.border),
                       ),
                       child: InkWell(
                         borderRadius: BorderRadius.circular(16),
@@ -332,6 +360,15 @@ class _WorkoutHistoryPageState extends State<WorkoutHistoryPage>
     final offset = m.month.weekday - 1;
     return [
       for (var row = 0; row < (offset + count + 6) ~/ 7; row++)
+        if (_monthOpen ||
+            row ==
+                (offset +
+                        ((m.selected.year == m.month.year &&
+                                m.selected.month == m.month.month)
+                            ? m.selected.day
+                            : 1) -
+                        1) ~/
+                    7)
         Row(
           children: [
             for (var column = 0; column < 7; column++)

@@ -1,3 +1,4 @@
+import '../../../../ui/core/widgets/dialog_actions.dart';
 import '../../../../ui/core/widgets/app_icon.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
@@ -86,15 +87,17 @@ class _PhotoManagementPageState extends State<PhotoManagementPage>
           title: Text(title),
           content: Text(body),
           actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('취소'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(context, true),
-              style: TextButton.styleFrom(foregroundColor: AppColors.error),
-              child: const Text('삭제'),
-            ),
+            DialogActions([
+              DialogChoice(
+                child: const Text('취소'),
+                onPressed: () => Navigator.pop(context, false),
+              ),
+              DialogChoice(
+                child: const Text('삭제'),
+                onPressed: () => Navigator.pop(context, true),
+                primary: true,
+              ),
+            ]),
           ],
         ),
       ) ??

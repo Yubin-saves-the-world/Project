@@ -96,7 +96,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('화요일 · 10월 13일'), findsNothing);
-    expect(find.byTooltip('알림'), findsOneWidget);
+    expect(find.byTooltip('알림'), findsNothing);
     expect(find.byKey(const ValueKey('nav-홈')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('home-weekday-1')));
     await tester.pumpAndSettle();

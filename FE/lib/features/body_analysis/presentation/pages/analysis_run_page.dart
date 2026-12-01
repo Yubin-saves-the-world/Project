@@ -1,9 +1,12 @@
+import '../../../inbody/data/inbody_models.dart';
+import '../../../../ui/core/widgets/dialog_actions.dart';
 import '../../../routines/presentation/pages/routine_detail_page.dart';
 import '../../../routines/presentation/pages/routine_week_page.dart';
 import 'package:flutter/material.dart';
 import '../../../../core/navigation/home_signal.dart';
 import '../../../../ui/core/widgets/design_reference_page.dart';
 import '../../../../ui/core/widgets/management_page.dart';
+import '../../../../ui/core/widgets/mascot.dart';
 import '../../data/models/body_analysis.dart';
 import '../analysis_dependencies.dart';
 import '../analysis_run_view_model.dart';
@@ -61,14 +64,17 @@ class _AnalysisRunPageState extends State<AnalysisRunPage>
           '이 분석으로 앞으로의 추천 루틴을 새로 만들어요. 기존 추천 중 예정된 루틴은 교체되며, 직접 만든 일정과 완료 기록은 유지돼요.',
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('취소'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('만들기'),
-          ),
+          DialogActions([
+            DialogChoice(
+              child: const Text('취소'),
+              onPressed: () => Navigator.pop(context, false),
+            ),
+            DialogChoice(
+              child: const Text('만들기'),
+              onPressed: () => Navigator.pop(context, true),
+              primary: true,
+            ),
+          ]),
         ],
       ),
     );
@@ -83,6 +89,8 @@ class _AnalysisRunPageState extends State<AnalysisRunPage>
       body: ListView(
         padding: const EdgeInsets.all(24),
         children: [
+          KkanyangStrip(pool: _mascotPool(), height: 84),
+          const SizedBox(height: 16),
           if (model.phase == AnalysisRunPhase.done)
             ..._result()
           else
@@ -139,6 +147,15 @@ class _AnalysisRunPageState extends State<AnalysisRunPage>
       ),
     ),
   );
+  String _mascotPool() => switch (model.phase) {
+    AnalysisRunPhase.done => 'analysisResult',
+    AnalysisRunPhase.failed =>
+      'analysisFail',
+    AnalysisRunPhase.networkError => 'errNet',
+    AnalysisRunPhase.timedOut => 'loading',
+    _ => 'analysisRun',
+  };
+
   List<Widget> _result() {
     final result = model.result!;
     return [
@@ -216,6 +233,32 @@ class _AnalysisRunPageState extends State<AnalysisRunPage>
                   '${item.value == null ? '\n${measurementReason(item.reason)}' : ' (${item.value}${item.unit == 'deg' ? '°' : item.unit ?? ''})'}',
                 ),
               ),
+          ],
+        ),
+      ],
+      if (result.inbody case final inbody?) ...[
+        const SizedBox(height: 16),
+        AnalysisPanel(
+          children: [
+            Text(
+              '인바디 (${inbody.dateLabel} 측정)',
+              style: ReferenceStyle.text(16, 24, weight: FontWeight.w500),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              [
+                '체중 ${inbodyNumber(inbody.weightKg)}kg',
+                if (inbody.skeletalMuscleKg != null) '골격근량 ${inbodyNumber(inbody.skeletalMuscleKg!)}kg',
+                if (inbody.bodyFatPercent != null) '체지방률 ${inbodyNumber(inbody.bodyFatPercent!)}%',
+                if (inbody.bmrKcal != null) '기초대사량 ${inbody.bmrKcal}kcal',
+              ].join(' · '),
+              style: ReferenceStyle.text(14, 21),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '분석일 기준 30일 안의 가장 최근 인바디예요. 맞춤 루틴과 식단 계산에도 반영돼요.',
+              style: ReferenceStyle.text(12, 18, color: ReferenceStyle.muted),
+            ),
           ],
         ),
       ],

@@ -1,3 +1,4 @@
+import '../../../../ui/core/widgets/dialog_actions.dart';
 import 'package:flutter/material.dart';
 import '../../../../ui/core/widgets/design_reference_page.dart';
 import '../../data/oauth_service.dart';
@@ -10,10 +11,13 @@ void showAuthComingSoon(BuildContext context, String name) {
       scrollable: true,
       title: Text('$name 준비 중'),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('확인'),
-        ),
+        DialogActions([
+          DialogChoice(
+            child: const Text('확인'),
+            onPressed: () => Navigator.pop(context),
+            primary: true,
+          ),
+        ]),
       ],
     ),
   );
@@ -31,17 +35,29 @@ class AuthSocialButtons extends StatelessWidget {
   final Future<void> Function(String idToken)? onGoogle;
   final Future<void> Function(String accessToken)? onKakao;
 
-  Future<void> _handleGoogle(BuildContext context) async {
-    final token = await OAuthService.signInWithGoogle();
-    if (token == null) return;
-    if (context.mounted) await onGoogle?.call(token);
+  Future<void> _handle(
+    BuildContext context,
+    Future<OAuthResult> Function() signIn,
+    Future<void> Function(String token)? onToken,
+  ) async {
+    FocusScope.of(context).unfocus();
+    final result = await signIn();
+    if (!context.mounted) return;
+    final token = result.token;
+    if (token != null) {
+      await onToken?.call(token);
+    } else if (result.error != null) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(result.error!)));
+    }
   }
 
-  Future<void> _handleKakao(BuildContext context) async {
-    final token = await OAuthService.signInWithKakao();
-    if (token == null) return;
-    if (context.mounted) await onKakao?.call(token);
-  }
+  Future<void> _handleGoogle(BuildContext context) =>
+      _handle(context, OAuthService.signInWithGoogle, onGoogle);
+
+  Future<void> _handleKakao(BuildContext context) =>
+      _handle(context, OAuthService.signInWithKakao, onKakao);
 
   Widget _button(BuildContext context, bool google) => SizedBox(
     height: 52,

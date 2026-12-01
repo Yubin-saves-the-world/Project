@@ -1,3 +1,4 @@
+import 'package:fe/ui/core/widgets/mascot.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -155,9 +156,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(records.cancels, 1);
     expect(find.byType(WorkoutRecordPage), findsNothing);
-    await tester.scrollUntilVisible(find.text('선택한 조건의 운동 기록이 없어요.'), 150);
+    await tester.scrollUntilVisible(find.byType(KkanyangStrip), 150);
     await tester.pumpAndSettle();
-    expect(find.text('선택한 조건의 운동 기록이 없어요.'), findsOneWidget);
+    expect(find.byType(KkanyangStrip), findsOneWidget);
     expect(
       history.requests.where((e) => e.$1.day == 1 && e.$2.day == 31).length,
       2,

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../../app/onboarding/onboarding_view_model.dart';
 import '../../../../core/validation/input_validators.dart';
 import '../../../../ui/core/widgets/design_reference_page.dart';
+import '../../../../ui/core/widgets/mascot.dart';
 import '../widgets/auth_support_actions.dart';
 import '../../data/local_onboarding_repository.dart';
 import 'password_reset_page.dart';
@@ -46,7 +47,7 @@ class _LoginPageState extends State<LoginPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const SizedBox(height: 96),
+              const SizedBox(height: 64),
               Text(
                 'MOVID',
                 textAlign: TextAlign.center,
@@ -57,7 +58,12 @@ class _LoginPageState extends State<LoginPage> {
                   spacing: -.7,
                 ),
               ),
-              const SizedBox(height: 73),
+              const SizedBox(height: 28),
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 24),
+                child: KkanyangStrip(pool: 'authFirst', height: 76),
+              ),
+              const SizedBox(height: 28),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 24),
                 child: Column(

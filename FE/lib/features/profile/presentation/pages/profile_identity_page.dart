@@ -1,3 +1,4 @@
+import '../../../../ui/core/widgets/dialog_actions.dart';
 import '../../../../ui/core/widgets/app_icon.dart';
 import '../widgets/account_avatar.dart';
 import 'package:flutter/foundation.dart';
@@ -56,14 +57,17 @@ class _ProfileIdentityPageState extends State<ProfileIdentityPage> {
           title: const Text('수정을 그만할까요?'),
           content: const Text('저장하지 않은 변경은 사라져요.'),
           actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(c, false),
-              child: const Text('계속 수정'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(c, true),
-              child: const Text('나가기'),
-            ),
+            DialogActions([
+              DialogChoice(
+                child: const Text('계속 수정'),
+                onPressed: () => Navigator.pop(c, false),
+              ),
+              DialogChoice(
+                child: const Text('나가기'),
+                onPressed: () => Navigator.pop(c, true),
+                primary: true,
+              ),
+            ]),
           ],
         ),
       );

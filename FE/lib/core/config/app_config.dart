@@ -12,4 +12,8 @@ abstract final class AppConfig {
     'GOOGLE_CLIENT_ID',
     defaultValue: '',
   );
+  static const googleServerClientId = String.fromEnvironment(
+    'GOOGLE_SERVER_CLIENT_ID',
+    defaultValue: '',
+  );
 }

@@ -9,6 +9,8 @@ import '../../../body_analysis/presentation/pages/analysis_run_page.dart'
     show AnalysisPanel;
 import '../../data/exercise_repository.dart';
 import '../../data/models/exercise.dart';
+import '../../../../ui/core/widgets/mascot.dart' show keepAll;
+import '../widgets/exercise_guide_video.dart';
 
 class ExerciseDetailPage extends StatefulWidget {
   const ExerciseDetailPage({
@@ -143,16 +145,25 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage> {
               ),
               const SizedBox(height: 12),
               Text(
-                exercise.description?.trim().isNotEmpty == true
+                keepAll(
+                  exercise.description?.trim().isNotEmpty == true
+                      ? exercise.description!
+                      : '등록된 운동 설명이 없어요.',
+                ),
+                semanticsLabel: exercise.description?.trim().isNotEmpty == true
                     ? exercise.description!
                     : '등록된 운동 설명이 없어요.',
               ),
             ],
           ),
+          if (exerciseGuideVideo(exercise.name) case final asset?) ...[
+            const SizedBox(height: 16),
+            ExerciseGuideVideo(key: ValueKey(asset), asset: asset),
+          ],
           const SizedBox(height: 24),
           if (exercise.mediaUri != null)
             ReferenceButton('시범 영상 보기', onPressed: _open, busy: _opening)
-          else
+          else if (exerciseGuideVideo(exercise.name) == null)
             Text(
               exercise.mediaUrl == null
                   ? '등록된 시범 영상이 없어요.'

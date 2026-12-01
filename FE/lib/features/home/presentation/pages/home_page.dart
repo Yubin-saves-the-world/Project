@@ -1,10 +1,13 @@
-import '../../../../ui/core/theme/app_colors.dart';
+import '../../../../ui/core/widgets/dialog_actions.dart';
 import '../../../workout/presentation/pages/workout_page.dart';
 import '../../../../ui/core/widgets/app_icon.dart';
+import '../../../../ui/core/widgets/mascot.dart';
 import '../../../workout/presentation/pages/workout_history_page.dart';
 import '../home_server_dependencies.dart';
 import '../home_server_view_model.dart';
 import '../widgets/server_home_cards.dart';
+import '../widgets/home_parts.dart';
+import '../../../exercises/presentation/pages/exercise_detail_page.dart';
 import 'dart:math' as math;
 import 'dart:async';
 import 'package:flutter/material.dart';
@@ -28,6 +31,11 @@ class HomePage extends StatefulWidget {
     this.today,
     this.server,
     this.onOpenAnalysis,
+    this.onOpenShop,
+    this.onOpenDiet,
+    this.onOpenCorrection,
+    this.loadDietKcal,
+    this.loadPostureIssues,
     this.refreshToken = 0,
     this.isActive = true,
   });
@@ -40,6 +48,11 @@ class HomePage extends StatefulWidget {
   final DateTime? today;
   final HomeServerDependencies? server;
   final VoidCallback? onOpenAnalysis;
+  final VoidCallback? onOpenShop;
+  final VoidCallback? onOpenDiet;
+  final VoidCallback? onOpenCorrection;
+  final Future<int?> Function()? loadDietKcal;
+  final Future<int?> Function()? loadPostureIssues;
   final int refreshToken;
   final bool isActive;
   @override
@@ -133,14 +146,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           '선택한 날짜에는 추천 루틴을 사용해요. 다른 날짜와 반복 일정, 완료한 기록은 유지돼요.',
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('내 운동 유지'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('추천 루틴으로 교체'),
-          ),
+          DialogActions([
+              DialogChoice(child: const Text('내 운동 유지'), onPressed: () => Navigator.pop(context, false)),
+              DialogChoice(child: const Text('추천 루틴으로 교체'), onPressed: () => Navigator.pop(context, true), primary: true),
+          ]),
         ],
       ),
     );
@@ -162,21 +171,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     color: color,
     weight: bold ? FontWeight.w500 : FontWeight.w400,
   );
-  Widget _card(
-    Widget child, {
-    bool blue = false,
-    double radius = 16,
-    EdgeInsets padding = const EdgeInsets.all(18),
-  }) => Container(
-    width: double.infinity,
-    padding: padding,
-    decoration: BoxDecoration(
-      color: Colors.white,
-      border: Border.all(color: blue ? ReferenceStyle.blue : AppColors.border),
-      borderRadius: BorderRadius.circular(radius),
-    ),
-    child: Material(type: MaterialType.transparency, child: child),
-  );
   void _info(String title, String body) => showDialog<void>(
     context: context,
     builder: (context) => AlertDialog(
@@ -184,10 +178,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       title: Text(title),
       content: Text(body),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('확인'),
-        ),
+        DialogActions([
+            DialogChoice(child: const Text('확인'), onPressed: () => Navigator.pop(context), primary: true),
+        ]),
       ],
     ),
   );
@@ -329,18 +322,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               '${HomeViewModel.exercises[current.exercise].name}을 진행 중이에요. 이어하거나 취소한 뒤 새 종목을 시작해 주세요.',
             ),
             actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('닫기'),
-              ),
-              TextButton(
-                onPressed: () => Navigator.pop(context, 'resume'),
-                child: const Text('기존 운동 이어하기'),
-              ),
-              TextButton(
-                onPressed: () => Navigator.pop(context, 'replace'),
-                child: const Text('취소하고 새 운동'),
-              ),
+              DialogActions([
+                  DialogChoice(child: const Text('기존 운동 이어하기'), onPressed: () => Navigator.pop(context, 'resume'), primary: true),
+                  DialogChoice(child: const Text('취소하고 새 운동'), onPressed: () => Navigator.pop(context, 'replace')),
+                  DialogChoice(child: const Text('닫기'), onPressed: () => Navigator.pop(context)),
+              ]),
             ],
           ),
         );
@@ -416,129 +402,20 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 physics: server == null
                     ? null
                     : const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(24, 24, 24, 24),
+                padding: const EdgeInsets.only(top: 12, bottom: 16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                '${widget.onboarding?.account?.nickname ?? '회원'}님, ${_planned(model.today)
-                                    ? '오늘도 함께해요'
-                                    : model.routineFor(model.today) == null
-                                    ? '일정을 정해요'
-                                    : '오늘은 휴식일'}',
-                                maxLines: 2,
-                                style: ReferenceStyle.text(
-                                  20,
-                                  31,
-                                  weight: FontWeight.w500,
-                                  spacing: -.5,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        InkWell(
-                          onTap: () => _info(
-                            '연속 운동 기록',
-                            server?.streakDescription ??
-                                '${model.streak}일 연속 운동했어요.',
-                          ),
-                          borderRadius: BorderRadius.circular(20),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 9,
-                              vertical: 6,
-                            ),
-                            decoration: BoxDecoration(
-                              border: Border.all(color: AppColors.border),
-                              borderRadius: BorderRadius.circular(20),
-                            ),
-                            child: Row(
-                              children: [
-                                const AppIcon(
-                                  Icons.local_fire_department_outlined,
-                                  size: 16,
-                                  color: ReferenceStyle.blue,
-                                ),
-                                const SizedBox(width: 4),
-                                Text(
-                                  server?.streakLabel ?? '${model.streak}일',
-                                  style: _text(12, color: ReferenceStyle.blue),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        IconButton(
-                          tooltip: '알림',
-                          onPressed: () => _info('알림', '알림을 준비하고 있어요.'),
-                          icon: SizedBox(
-                            width: 22,
-                            height: 22,
-                            child: Center(
-                              child: SvgPicture.asset(
-                                'assets/icons/bell.svg',
-                                width: 17.5,
-                                height: 20,
-                                colorFilter: const ColorFilter.mode(
-                                  ReferenceStyle.muted,
-                                  BlendMode.srcIn,
-                                ),
-                              ),
-                            ),
-                          ),
-                          style: IconButton.styleFrom(
-                            side: const BorderSide(color: AppColors.border),
-                            minimumSize: const Size(36, 36),
-                          ),
-                        ),
-                        if (widget.onOpenMyPage != null)
-                          IconButton(
-                            tooltip: '마이페이지',
-                            onPressed: widget.loggingOut
-                                ? null
-                                : widget.onOpenMyPage,
-                            icon: SizedBox(
-                              width: 22,
-                              height: 22,
-                              child: Center(
-                                child: SvgPicture.asset(
-                                  'assets/icons/profile.svg',
-                                  width: 20,
-                                  height: 20,
-                                  colorFilter: const ColorFilter.mode(
-                                    ReferenceStyle.muted,
-                                    BlendMode.srcIn,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            style: IconButton.styleFrom(
-                              side: const BorderSide(color: AppColors.border),
-                              minimumSize: const Size(36, 36),
-                            ),
-                          ),
-                      ],
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(24, 0, 24, 0),
+                      child: _header(),
                     ),
-                    const SizedBox(height: 16),
-                    Container(
-                      padding: const EdgeInsets.all(4),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        border: Border.all(color: ReferenceStyle.border),
-                        borderRadius: BorderRadius.circular(16),
-                      ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
                       child: Row(
                         children: [
                           for (var i = 0; i < 7; i++) ...[
-                            if (i > 0) const SizedBox(width: 2),
+                            if (i > 0) const SizedBox(width: 6),
                             Expanded(
                               child: Semantics(
                                 button: true,
@@ -565,10 +442,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                                   borderRadius: BorderRadius.circular(12),
                                   child: Container(
                                     constraints: const BoxConstraints(
-                                      minHeight: 56,
+                                      minHeight: 62,
                                     ),
                                     padding: const EdgeInsets.symmetric(
-                                      vertical: 8,
+                                      vertical: 6,
                                       horizontal: 2,
                                     ),
                                     decoration: BoxDecoration(
@@ -618,6 +495,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                                                 : ReferenceStyle.muted,
                                           ),
                                         ),
+                                        SizedBox(
+                                          height: 18,
+                                          child: Center(
+                                            child: FittedBox(
+                                              fit: BoxFit.scaleDown,
+                                              child: _dayMark(model.week[i]),
+                                            ),
+                                          ),
+                                        ),
                                       ],
                                     ),
                                   ),
@@ -628,288 +514,150 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                         ],
                       ),
                     ),
-                    const SizedBox(height: 16),
-                    if (model.loading) const LinearProgressIndicator(),
-                    if (model.error != null)
-                      Row(
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 24),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Expanded(
-                            child: Text(
-                              model.error!,
+                          if (model.loading) const LinearProgressIndicator(),
+                          if (model.error != null)
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    model.error!,
+                                    style: _text(12, color: Colors.red),
+                                  ),
+                                ),
+                                if (!model.loaded)
+                                  TextButton(
+                                    onPressed: model.loading
+                                        ? null
+                                        : model.initialize,
+                                    child: const Text('다시 불러오기'),
+                                  ),
+                              ],
+                            ),
+                          if (widget.logoutError != null)
+                            Text(
+                              '로그아웃하지 못했어요. 다시 시도해 주세요.',
                               style: _text(12, color: Colors.red),
                             ),
-                          ),
-                          if (!model.loaded)
-                            TextButton(
-                              onPressed: model.loading
-                                  ? null
-                                  : model.initialize,
-                              child: const Text('다시 불러오기'),
+                          if (model.active != null)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 12),
+                              child: Material(
+                                color: homeTint,
+                                borderRadius: BorderRadius.circular(14),
+                                child: ListTile(
+                                  contentPadding: const EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                  ),
+                                  leading: const AppIcon(
+                                    Icons.play_circle_outline_rounded,
+                                    color: ReferenceStyle.blue,
+                                  ),
+                                  title: const Text('이어서 운동하기'),
+                                  subtitle: Text(
+                                    HomeViewModel
+                                        .exercises[model.active!.exercise]
+                                        .name,
+                                  ),
+                                  onTap: () => _exercise(
+                                    model.active!.exercise,
+                                    resume: true,
+                                  ),
+                                ),
+                              ),
                             ),
                         ],
                       ),
-                    if (widget.logoutError != null)
-                      Text(
-                        '로그아웃하지 못했어요. 다시 시도해 주세요.',
-                        style: _text(12, color: Colors.red),
-                      ),
-                    if (model.active != null)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
-                        child: _card(
-                          ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            leading: const AppIcon(
-                              Icons.play_circle_outline_rounded,
-                              color: ReferenceStyle.blue,
-                            ),
-                            title: const Text('이어서 운동하기'),
-                            subtitle: Text(
-                              HomeViewModel
-                                  .exercises[model.active!.exercise]
-                                  .name,
-                            ),
-                            onTap: () =>
-                                _exercise(model.active!.exercise, resume: true),
-                          ),
-                          blue: true,
-                        ),
-                      ),
-                    if (server != null &&
-                        (server!.usesRecommended ||
-                            model.selectedRoutine == null))
-                      ServerRecommendationCard(
-                        model: server!,
-                        onEdit: _editSchedule,
-                        onChoose: _chooseRecommended,
-                        onAnalysis: widget.onOpenAnalysis,
-                      )
-                    else
-                      _card(
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    sameDate(model.selectedDate, model.today)
-                                        ? '오늘의 루틴'
-                                        : '선택한 날짜의 루틴',
-                                    style: ReferenceStyle.text(
-                                      10,
-                                      14,
-                                      color: ReferenceStyle.blue,
-                                      spacing: 1,
-                                    ),
-                                  ),
-                                ),
-                                _restButton(),
-                              ],
-                            ),
-                            const SizedBox(height: 2),
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    model.planned(model.selectedDate)
-                                        ? '${model.selectedRoutine!.title} · ${model.routineItems.length}종목'
-                                        : model.selectedRoutine == null
-                                        ? '일주일 운동 일정을 만들어 주세요'
-                                        : model.isToday
-                                        ? '오늘은 휴식일'
-                                        : '선택한 날은 휴식일',
-                                    style: ReferenceStyle.text(
-                                      17,
-                                      26,
-                                      weight: FontWeight.w500,
-                                    ),
-                                  ),
-                                ),
-                                if (model.selectedRoutine?.minutes != null)
-                                  Text(
-                                    '${model.selectedRoutine!.minutes}분',
-                                    style: _text(
-                                      11,
-                                      color: ReferenceStyle.muted,
-                                    ),
-                                  ),
-                              ],
-                            ),
-                            const SizedBox(height: 16),
-                            if (model.planned(model.selectedDate)) ...[
-                              for (final item in model.routineItems.take(3))
-                                Padding(
-                                  padding: const EdgeInsets.only(bottom: 8),
-                                  child: Row(
-                                    children: [
-                                      Expanded(
-                                        child: Text(
-                                          HomeViewModel
-                                              .exercises[item.exercise]
-                                              .name,
-                                          style: _text(13),
-                                        ),
-                                      ),
-                                      Text(
-                                        '${item.sets}세트 · ${item.reps}회',
-                                        style: _text(
-                                          12,
-                                          color: ReferenceStyle.muted,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              if (_routineDoneCount > 0)
-                                Padding(
-                                  padding: const EdgeInsets.only(bottom: 8),
-                                  child: Text(
-                                    '$_routineDoneCount / ${model.routineItems.length}종목 완료',
-                                    style: _text(
-                                      11,
-                                      color: ReferenceStyle.blue,
-                                    ),
-                                  ),
-                                ),
-                              TextButton(
-                                onPressed: _routine,
-                                child: Text(
-                                  '전체 ${model.routineItems.length}종목 보기',
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              ReferenceButton(
-                                _routineDone
-                                    ? '운동 완료 · 기록 보기'
-                                    : model.isToday
-                                    ? '운동 시작'
-                                    : '루틴 보기',
-                                onPressed: !model.canWrite
-                                    ? null
-                                    : _routineDone
-                                    ? _records
-                                    : _routine,
-                              ),
-                            ],
-                            if (!model.planned(model.selectedDate)) ...[
-                              ReferenceButton(
-                                model.selectedRoutine == null
-                                    ? '일정 만들기'
-                                    : '운동일로 변경',
-                                onPressed: model.canWrite
-                                    ? (model.selectedRoutine?.rest == true &&
-                                              server != null
-                                          ? _releaseRest
-                                          : _editSchedule)
+                    ),
+                    _routineCard(
+                      server != null &&
+                              (server!.usesRecommended ||
+                                  model.selectedRoutine == null)
+                          ? ServerRecommendationCard(
+                              model: server!,
+                              onEdit: _editSchedule,
+                              onChoose: _chooseRecommended,
+                              onAnalysis: widget.onOpenAnalysis,
+                              band: false,
+                            )
+                          : _routineSection(),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 24),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (server != null &&
+                              !server!.usesRecommended &&
+                              model.selectedRoutine != null &&
+                              server!.recommendation != null)
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: TextButton(
+                                onPressed: server!.canChoose
+                                    ? _chooseRecommended
                                     : null,
+                                child: const Text('추천 루틴으로 교체'),
                               ),
-                            ],
+                            ),
+                          if (server?.warning != null) ...[
+                            Text(
+                              server!.warning!,
+                              style: _text(12, color: Colors.red),
+                            ),
+                            TextButton(
+                              onPressed: server!.refresh,
+                              child: const Text('동기화 다시 확인'),
+                            ),
                           ],
+                          if (server?.error != null &&
+                              model.selectedRoutine != null) ...[
+                            Text(
+                              server!.error!,
+                              style: _text(12, color: Colors.red),
+                            ),
+                            TextButton(
+                              onPressed: server!.refresh,
+                              child: const Text('서버 다시 확인'),
+                            ),
+                          ],
+                          if (server?.accessCode == 'ONBOARDING_REQUIRED' &&
+                              widget.server?.onAccessRequired != null)
+                            TextButton(
+                              onPressed: widget.server!.onAccessRequired,
+                              child: const Text('신체정보 확인'),
+                            ),
+                        ],
+                      ),
+                    ),
+                    if (widget.onOpenDiet != null ||
+                        widget.onOpenCorrection != null)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 28, 20, 0),
+                        child: _infoTiles(),
+                      ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(24, 28, 24, 0),
+                      child: _missionSection(),
+                    ),
+                    if (_mascotNews)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+                        child: KkanyangStrip(
+                          pool: _mascotPool(),
+                          values: {'n': server?.streak.$1 ?? 0},
+                          height: 72,
                         ),
-                        blue: true,
-                        radius: 18,
                       ),
-                    const SizedBox(height: 16),
-                    if (server != null &&
-                        !server!.usesRecommended &&
-                        model.selectedRoutine != null &&
-                        server!.recommendation != null)
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: TextButton(
-                          onPressed: server!.canChoose
-                              ? _chooseRecommended
-                              : null,
-                          child: const Text('추천 루틴으로 교체'),
-                        ),
-                      ),
-                    if (server?.warning != null) ...[
-                      Text(
-                        server!.warning!,
-                        style: _text(12, color: Colors.red),
-                      ),
-                      TextButton(
-                        onPressed: server!.refresh,
-                        child: const Text('동기화 다시 확인'),
-                      ),
-                    ],
-                    if (server?.error != null &&
-                        model.selectedRoutine != null) ...[
-                      Text(server!.error!, style: _text(12, color: Colors.red)),
-                      TextButton(
-                        onPressed: server!.refresh,
-                        child: const Text('서버 다시 확인'),
-                      ),
-                    ],
-                    if (server?.accessCode == 'ONBOARDING_REQUIRED' &&
-                        widget.server?.onAccessRequired != null)
-                      TextButton(
-                        onPressed: widget.server!.onAccessRequired,
-                        child: const Text('신체정보 확인'),
-                      ),
+                    const SizedBox(height: 10),
                     if (server == null)
                       _recordCard()
                     else
                       ServerHomeRecordCard(model: server!, onRecords: _records),
-                    const SizedBox(height: 16),
-                    _card(
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Row(
-                            children: [
-                              const AppIcon(
-                                Icons.track_changes_rounded,
-                                size: 19,
-                                color: ReferenceStyle.blue,
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  '이번 주 미션',
-                                  style: _text(14, bold: true),
-                                ),
-                              ),
-                              Text(
-                                server != null &&
-                                        (server!.loading ||
-                                            server!.error != null)
-                                    ? '확인 중'
-                                    : '${math.min(server?.workoutDays ?? model.workoutDays, 3)} / 3',
-                                style: _text(12, color: ReferenceStyle.blue),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 12),
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(2),
-                            child: server?.error != null
-                                ? const SizedBox(height: 4)
-                                : LinearProgressIndicator(
-                                    value:
-                                        server != null &&
-                                            (server!.loading ||
-                                                server!.error != null)
-                                        ? null
-                                        : math.min(
-                                            (server?.workoutDays ??
-                                                    model.workoutDays) /
-                                                3,
-                                            1,
-                                          ),
-                                    minHeight: 4,
-                                    backgroundColor: AppColors.border,
-                                  ),
-                          ),
-                          const SizedBox(height: 10),
-                          Text(
-                            '주 3일 운동하기',
-                            style: _text(11, color: ReferenceStyle.muted),
-                          ),
-                        ],
-                      ),
-                    ),
                   ],
                 ),
               ),
@@ -919,43 +667,485 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       ),
     ),
   );
-  Widget _recordCard() => _card(
-    Column(
+
+  String get _greeting {
+    final today = model.today;
+    if (model.active != null) return '운동하는 중';
+    if (completedDay(today)) return '오늘 운동 끝';
+    if (_planned(today)) return '오늘은 운동하는 날';
+    if (model.routineFor(today) == null) return '일정을 정해 볼까요';
+    return '오늘은 쉬는 날';
+  }
+
+  Widget _pill({
+    required Widget leading,
+    required String label,
+    required VoidCallback? onTap,
+    required String tooltip,
+    Key? key,
+    Color color = ReferenceStyle.ink,
+  }) => Tooltip(
+    message: tooltip,
+    child: Material(
+      key: key,
+      color: homeBand,
+      shape: const StadiumBorder(),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 44, minWidth: 44),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                leading,
+                const SizedBox(width: 5),
+                Text(
+                  label,
+                  style: ReferenceStyle.text(
+                    15,
+                    22,
+                    weight: FontWeight.w500,
+                    color: color,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+
+  Widget _header() {
+    final date = model.today;
+    final streak = server?.streakLabel ?? '${model.streak}일';
+    return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(
           children: [
-            Expanded(child: Text('운동 기록', style: _text(14, bold: true))),
-            TextButton(
-              onPressed: _records,
-              style: TextButton.styleFrom(
-                minimumSize: const Size(44, 32),
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            Expanded(
+              child: Text(
+                '${date.month}월 ${date.day}일 ${weekdays[date.weekday - 1]}요일',
+                style: ReferenceStyle.text(13, 20, color: ReferenceStyle.muted),
               ),
-              child: const Text('보기'),
+            ),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              alignment: WrapAlignment.end,
+              children: [
+                _pill(
+                  key: const Key('home-streak'),
+                  tooltip: '연속 운동',
+                  leading: const ItemImage(ItemIcon.flame, size: 18),
+                  label: streak.replaceAll('일', ''),
+                  color: streak.startsWith('0')
+                      ? ReferenceStyle.muted
+                      : ReferenceStyle.ink,
+                  onTap: () => _info(
+                    '연속 운동 기록',
+                    server?.streakDescription ?? '${model.streak}일 연속 운동했어요.',
+                  ),
+                ),
+                if (widget.onOpenShop != null)
+                  _pill(
+                    key: const Key('home-gems'),
+                    tooltip: '무빗 · 상점',
+                    leading: const ItemImage(ItemIcon.coin, size: 18),
+                    label: server?.gems == null ? '상점' : '${server!.gems}',
+                    color: (server?.gems ?? 1) == 0
+                        ? ReferenceStyle.muted
+                        : ReferenceStyle.ink,
+                    onTap: widget.onOpenShop,
+                  ),
+                if (widget.onOpenMyPage != null)
+                  _pill(
+                    tooltip: '마이페이지',
+                    color: ReferenceStyle.muted,
+                    leading: SvgPicture.asset(
+                      'assets/icons/profile.svg',
+                      width: 18,
+                      height: 18,
+                      colorFilter: const ColorFilter.mode(
+                        ReferenceStyle.muted,
+                        BlendMode.srcIn,
+                      ),
+                    ),
+                    label: '내 정보',
+                    onTap: widget.loggingOut ? null : widget.onOpenMyPage,
+                  ),
+              ],
             ),
           ],
         ),
+        const SizedBox(height: 6),
         Text(
-          '${model.selectedDate.month}월 ${model.selectedDate.day}일',
-          style: _text(12, color: ReferenceStyle.muted),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          model.loading
-              ? '기록을 불러오는 중이에요.'
-              : !model.loaded
-              ? '기록을 불러온 뒤 요약을 확인할 수 있어요.'
-              : model.dayWorkouts.isEmpty
-              ? '아직 완료한 운동이 없어요.'
-              : '${model.doneCount}종목 · ${model.totalSets}세트 · 총 볼륨 ${model.volume.toStringAsFixed(0)}kg',
-          style: _text(14),
+          '${widget.onboarding?.account?.nickname ?? '회원'}님, $_greeting',
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: ReferenceStyle.text(22, 31, weight: FontWeight.w500),
         ),
       ],
+    );
+  }
+
+
+
+  Widget _dayMark(DateTime day) {
+    final selected = sameDate(day, model.selectedDate);
+    final color = selected ? Colors.white : ReferenceStyle.blue;
+    if (completedDay(day)) {
+      return Icon(Icons.check_rounded, size: 15, color: color);
+    }
+    final label = sameDate(day, model.today)
+        ? '오늘'
+        : model.routineFor(day)?.rest == true
+        ? '휴식'
+        : null;
+    if (label != null) {
+      return Text(label, style: ReferenceStyle.text(11, 15, color: color));
+    }
+    return _planned(day)
+        ? Icon(Icons.circle, size: 5, color: color)
+        : const SizedBox(width: 5, height: 5);
+  }
+
+  Widget _routineSection() {
+    final planned = model.planned(model.selectedDate);
+    final items = model.routineItems;
+    final done = _routineDoneCount;
+    final nextItem = model.isToday
+        ? items.where((e) => !_exerciseDone(e.exercise)).firstOrNull
+        : null;
+    final caption = sameDate(model.selectedDate, model.today)
+        ? '오늘의 루틴'
+        : '선택한 날짜의 루틴';
+    final minutes = model.selectedRoutine?.minutes;
+    return HomeSection(
+      band: false,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    planned
+                        ? '${model.selectedRoutine!.title} · ${items.length}종목'
+                        : model.selectedRoutine == null
+                        ? '일주일 운동 일정을 만들어 주세요'
+                        : model.isToday
+                        ? '오늘은 휴식일'
+                        : '선택한 날은 휴식일',
+                    style: ReferenceStyle.text(21, 30, weight: FontWeight.w500),
+                  ),
+                  const SizedBox(height: 2),
+                  Wrap(
+                    spacing: 6,
+                    children: [
+                      Text(
+                        caption,
+                        style: ReferenceStyle.text(
+                          13,
+                          20,
+                          color: ReferenceStyle.muted,
+                        ),
+                      ),
+                      if (minutes != null)
+                        Text(
+                          '$minutes분',
+                          style: ReferenceStyle.text(
+                            13,
+                            20,
+                            color: ReferenceStyle.muted,
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            _restButton(),
+          ],
+        ),
+        const SizedBox(height: 12),
+        if (planned) ...[
+          if (done > 0) ...[
+            HomeProgressBar(items.isEmpty ? 0 : done / items.length),
+            const SizedBox(height: 6),
+            Text(
+              '$done / ${items.length}종목 완료',
+              style: _text(13, color: ReferenceStyle.blue),
+            ),
+            const SizedBox(height: 8),
+          ],
+          for (final (i, item) in items.take(4).indexed)
+            HomeExerciseRow(
+              number: i + 1,
+              name: HomeViewModel.exercises[item.exercise].name,
+              detail: '${item.sets}세트 · ${item.reps}회',
+              done: _exerciseDone(item.exercise),
+              next: item == nextItem,
+              showNextBadge: done > 0 && item == nextItem,
+              onTap: () => _exerciseInfo(item.exercise),
+            ),
+          if (items.length > 4)
+            TextButton(
+              onPressed: _routine,
+              child: Text('전체 ${items.length}종목 보기'),
+            ),
+          const SizedBox(height: 12),
+          ReferenceButton(
+            _routineDone
+                ? '운동 완료 · 기록 보기'
+                : !model.isToday
+                ? '루틴 보기'
+                : done > 0
+                ? '이어서 운동하기'
+                : '운동 시작',
+            onPressed: !model.canWrite
+                ? null
+                : _routineDone
+                ? _records
+                : _routine,
+          ),
+        ] else if (model.selectedRoutine == null)
+          ReferenceButton(
+            '일정 만들기',
+            onPressed: model.canWrite ? _editSchedule : null,
+          )
+        else
+          ReferenceOutlineButton(
+            '운동일로 변경',
+            onPressed: model.canWrite
+                ? (model.selectedRoutine?.rest == true && server != null
+                      ? _releaseRest
+                      : _editSchedule)
+                : null,
+          ),
+      ],
+    );
+  }
+
+  Future<void> _exerciseInfo(int index) async {
+    final repository = widget.server?.exercises;
+    final resolver = server?.manualExercises;
+    if (repository == null || resolver == null) {
+      await _routine();
+      return;
+    }
+    if (_openingManual) return;
+    setState(() => _openingManual = true);
+    try {
+      final exercise = await resolver.resolve(index);
+      if (!mounted) return;
+      await Navigator.push<void>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => ExerciseDetailPage(
+            repository: repository,
+            id: exercise.id,
+            workouts: widget.server?.workouts,
+            onAccessRequired: widget.server?.onAccessRequired,
+          ),
+        ),
+      );
+      if (mounted) await _refresh();
+    } catch (e) {
+      if (mounted) {
+        _info(
+          '운동 정보를 열 수 없어요',
+          e is StateError ? e.message.toString() : '잠시 후 다시 시도해 주세요.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _openingManual = false);
+    }
+  }
+
+  Widget _missionSection() {
+    final busy = server != null && (server!.loading || server!.error != null);
+    final days = server?.workoutDays ?? model.workoutDays;
+    final left = math.max(0, 3 - days);
+    return KeyedSubtree(
+      key: const Key('home-mission'),
+      child: Padding(
+        padding: EdgeInsets.zero,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '이번 주 미션 · 주 3일 운동',
+                    style: ReferenceStyle.text(16, 24, weight: FontWeight.w500),
+                  ),
+                ),
+                Text(
+                  busy ? '확인 중' : '${math.min(days, 3)} / 3',
+                  style: ReferenceStyle.text(
+                    14,
+                    21,
+                    color: days == 0 ? ReferenceStyle.muted : ReferenceStyle.blue,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            if (server?.error != null)
+              const SizedBox(height: 6)
+            else
+              HomeProgressBar(busy ? null : math.min(days / 3, 1)),
+            if (!busy) ...[
+              const SizedBox(height: 10),
+              Text(
+                left == 0
+                    ? '이번 주 미션을 달성했어요.'
+                    : '$left일 더 운동하면 이번 주 미션을 달성해요.',
+                style: ReferenceStyle.text(13, 20, color: ReferenceStyle.muted),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _routineCard(Widget child) => Padding(
+    padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+    child: Material(
+      key: const Key('home-routine-card'),
+      color: homeTint,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      child: child,
     ),
-    padding: const EdgeInsets.fromLTRB(18, 12, 18, 18),
   );
+
+  Future<int?>? _dietKcal;
+  Future<int?>? _postureIssues;
+  int? _infoRevision;
+
+  void _loadInfo() {
+    if (_infoRevision == widget.refreshToken && _dietKcal != null) return;
+    _infoRevision = widget.refreshToken;
+    _dietKcal = widget.loadDietKcal?.call().catchError((_) => null);
+    _postureIssues = widget.loadPostureIssues?.call().catchError((_) => -1);
+  }
+
+  Widget _infoTiles() {
+    _loadInfo();
+    Widget diet = const SizedBox.shrink();
+    Widget posture = const SizedBox.shrink();
+    if (widget.onOpenDiet != null) {
+      diet = FutureBuilder<int?>(
+        future: _dietKcal,
+        builder: (context, s) => HomeInfoTile(
+          key: const Key('home-tile-diet'),
+          icon: Icons.restaurant_outlined,
+          title: '맞춤 식단',
+          value: s.connectionState != ConnectionState.done
+              ? '불러오는 중'
+              : s.data == null
+              ? '식단 만들기'
+              : '오늘 ${s.data}kcal',
+          onTap: widget.onOpenDiet!,
+        ),
+      );
+    }
+    if (widget.onOpenCorrection != null) {
+      posture = FutureBuilder<int?>(
+        future: _postureIssues,
+        builder: (context, s) {
+          final n = s.data;
+          final loading = s.connectionState != ConnectionState.done;
+          return HomeInfoTile(
+            key: const Key('home-tile-posture'),
+            icon: Icons.accessibility_new_rounded,
+            title: '자세 교정',
+            value: loading
+                ? '불러오는 중'
+                : n == null
+                ? '분석 후 확인'
+                : n <= 0
+                ? '자세별 스트레칭'
+                : '$n개 개선 필요',
+            warning: !loading && n != null && n > 0,
+            onTap: widget.onOpenCorrection!,
+          );
+        },
+      );
+    }
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(child: diet),
+          const SizedBox(width: 8),
+          Expanded(child: posture),
+        ],
+      ),
+    );
+  }
+
+  Widget _recordCard() => HomeSection(
+    band: false,
+    children: [
+      Row(
+        children: [
+          Expanded(
+            child: Text(
+              '운동 기록',
+              style: ReferenceStyle.text(16, 24, weight: FontWeight.w500),
+            ),
+          ),
+          TextButton(onPressed: _records, child: const Text('보기')),
+        ],
+      ),
+      Text(
+        '${model.selectedDate.month}월 ${model.selectedDate.day}일',
+        style: _text(12, color: ReferenceStyle.muted),
+      ),
+      const SizedBox(height: 8),
+      Text(
+        model.loading
+            ? '기록을 불러오는 중이에요.'
+            : !model.loaded
+            ? '기록을 불러온 뒤 요약을 확인할 수 있어요.'
+            : model.dayWorkouts.isEmpty
+            ? '아직 완료한 운동이 없어요.'
+            : '${model.doneCount}종목 · ${model.totalSets}세트 · 총 볼륨 ${model.volume.toStringAsFixed(0)}kg',
+        style: _text(14),
+      ),
+    ],
+  );
+  bool get _mascotNews {
+    final pool = _mascotPool();
+    return pool != 'homeNoPlan' && pool != 'homePre' && pool != 'homeRest';
+  }
+
+  String _mascotPool() {
+    final today = model.today;
+    final days = server?.streak.$1 ?? 0;
+    if (server?.error != null) return 'errServer';
+    if (completedDay(today)) {
+      if (days >= 30) return 'streak30';
+      if (days == 7 || days == 14) return 'streak7';
+      if (days >= 3) return 'streakRun';
+      return 'homeDone';
+    }
+    if (days >= 3) return 'streakKeep';
+    if (_planned(today)) return 'homePre';
+    return model.routineFor(today) == null ? 'homeNoPlan' : 'homeRest';
+  }
+
   bool _planned(DateTime date) => server?.planned(date) ?? model.planned(date);
   bool completedDay(DateTime day) => server == null
       ? model.completed.any((w) => sameDate(w.date, day))
@@ -1012,10 +1202,13 @@ class _WorkoutPreviewFormState extends State<_WorkoutPreviewForm> {
                   const Text('진행 중인 운동이 종료되었어요.'),
                   const SizedBox(height: 12),
                   const Text('6시간이 지난 운동은 자동 중단되고 집계에서 제외됩니다.'),
-                  TextButton(
-                    onPressed: () => Navigator.pop(context),
-                    child: const Text('닫기'),
-                  ),
+                  const SizedBox(height: 16),
+                  DialogActions([
+                    DialogChoice(
+                      child: const Text('닫기'),
+                      onPressed: () => Navigator.pop(context),
+                    ),
+                  ]),
                 ],
               ),
             ),
@@ -1111,16 +1304,12 @@ class _WorkoutPreviewFormState extends State<_WorkoutPreviewForm> {
                                       '현재 진행 중인 기록만 취소합니다. 이미 완료한 운동 기록은 유지됩니다.',
                                     ),
                                     actions: [
-                                      TextButton(
-                                        onPressed: () =>
-                                            Navigator.pop(context, false),
-                                        child: const Text('계속 운동하기'),
-                                      ),
-                                      TextButton(
-                                        onPressed: () =>
-                                            Navigator.pop(context, true),
-                                        child: const Text('운동 취소'),
-                                      ),
+                                      DialogActions([
+                                          DialogChoice(child: const Text('계속 운동하기'), onPressed: () =>
+                                            Navigator.pop(context, false)),
+                                          DialogChoice(child: const Text('운동 취소'), onPressed: () =>
+                                            Navigator.pop(context, true), primary: true),
+                                      ]),
                                     ],
                                   ),
                                 );

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../../../app/onboarding/onboarding_view_model.dart';
+import '../../../../core/validation/email_typo.dart';
 import '../../../../core/validation/input_validators.dart';
 import '../../../../ui/core/widgets/design_reference_page.dart';
 import '../widgets/auth_support_actions.dart';
@@ -15,6 +16,7 @@ class SignupPage extends StatefulWidget {
 
 class _SignupPageState extends State<SignupPage> {
   final _form = GlobalKey<FormState>();
+  final _codeField = GlobalKey<FormFieldState<String>>();
   late final TextEditingController _nickname, _email, _code, _password;
   bool _submitted = false;
   Timer? _countdown;
@@ -71,6 +73,59 @@ class _SignupPageState extends State<SignupPage> {
     showVerificationSentDialog(context, email: model.email);
   }
 
+  void _applySuggestion(String suggestion) {
+    _email.value = TextEditingValue(
+      text: suggestion,
+      selection: TextSelection.collapsed(offset: suggestion.length),
+    );
+    if (model.email.trim().toLowerCase() != suggestion) {
+      model.resetEmailVerification();
+      _code.clear();
+      _countdown?.cancel();
+    }
+    model.email = suggestion;
+    model.clearFieldError('email');
+    setState(() {});
+  }
+
+  Widget _emailSuggestion() {
+    final suggestion = EmailTypo.suggest(_email.text);
+    if (suggestion == null) return const SizedBox.shrink();
+    return Padding(
+      key: const Key('signup-email-suggestion'),
+      padding: const EdgeInsets.only(top: 6, left: 4),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              '혹시 $suggestion 인가요?',
+              style: ReferenceStyle.text(13, 20, color: ReferenceStyle.muted),
+            ),
+          ),
+          TextButton(
+            key: const Key('signup-email-suggestion-apply'),
+            onPressed: model.busy ? null : () => _applySuggestion(suggestion),
+            child: const Text('바꾸기'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  bool get _accountReady =>
+      model.progress.account != null && model.progress.signedIn;
+
+  Future<void> _confirmCode() async {
+    if (model.busy) return;
+    FocusScope.of(context).unfocus();
+    model.email = _email.text;
+    model.verificationCode = _code.text;
+    final result = await model.verifyEmailCode(_email.text, _code.text);
+    if (!mounted) return;
+    setState(() {});
+    if (result != null) _codeField.currentState?.validate();
+  }
+
   Future<void> _submit() async {
     if (model.busy) return;
     FocusScope.of(context).unfocus();
@@ -78,18 +133,13 @@ class _SignupPageState extends State<SignupPage> {
     model.email = _email.text;
     model.password = _password.text;
     model.verificationCode = _code.text;
+    if (!_accountReady && !model.emailVerified) {
+      model.verificationError = model.emailVerification.remaining == null
+          ? '이메일로 인증번호를 받아 확인해 주세요.'
+          : '인증번호를 입력하고 확인을 눌러 주세요.';
+    }
     setState(() => _submitted = true);
     if (!_form.currentState!.validate()) return;
-    final verification =
-        (model.progress.account != null && model.progress.signedIn)
-        ? null
-        : await model.verifyEmailCode(_email.text, _code.text);
-    if (!mounted) return;
-    if (verification != null) {
-      _form.currentState!.validate();
-      model.showError(verification);
-      return;
-    }
     final accepted = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
@@ -253,6 +303,7 @@ class _SignupPageState extends State<SignupPage> {
                       },
                       enabled: !model.busy,
                       suffix: TextButton(
+                        key: const Key('signup-email-send'),
                         onPressed:
                             model.busy ||
                                 model.emailVerification.retryAfter(
@@ -277,26 +328,68 @@ class _SignupPageState extends State<SignupPage> {
                         ),
                       ),
                     ),
+                    _emailSuggestion(),
                     const SizedBox(height: 18),
                     ReferenceField(
                       signup: true,
                       key: const Key('signup-code'),
+                      fieldKey: _codeField,
                       label: '인증번호',
+                      labelTrailing: model.emailVerified
+                          ? Text(
+                              '인증 완료',
+                              key: const Key('signup-code-verified'),
+                              style: ReferenceStyle.text(
+                                14,
+                                21,
+                                color: ReferenceStyle.blue,
+                              ),
+                            )
+                          : null,
                       controller: _code,
-                      hint: '인증번호를 입력하세요.',
+                      hint: '인증번호 6자리를 입력하세요.',
                       keyboardType: TextInputType.number,
-                      validator: (v) =>
-                          (model.progress.account != null &&
-                              model.progress.signedIn)
+                      validator: (v) => _accountReady || model.emailVerified
                           ? null
-                          : (!RegExp(r'^\d{6}$').hasMatch(v ?? '')
-                                ? '인증번호 6자리를 입력해 주세요.'
-                                : model.verificationError),
+                          : model.verificationError ??
+                                (!RegExp(r'^\d{6}$').hasMatch(v ?? '')
+                                    ? '인증번호 6자리를 입력해 주세요.'
+                                    : null),
                       onChanged: (v) {
                         model.verificationCode = v;
                         model.verificationError = null;
                       },
-                      enabled: !model.busy,
+                      enabled: !model.busy && !model.emailVerified,
+                      action: TextInputAction.done,
+                      onSubmitted: (_) => _confirmCode(),
+                      suffix: model.emailVerified
+                          ? null
+                          : TextButton(
+                              key: const Key('signup-code-confirm'),
+                              onPressed:
+                                  model.busy ||
+                                      model.emailVerification.remaining == null
+                                  ? null
+                                  : _confirmCode,
+                              style: TextButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 20,
+                                ),
+                              ),
+                              child: Text(
+                                '확인',
+                                style: ReferenceStyle.text(
+                                  14,
+                                  21,
+                                  color:
+                                      model.busy ||
+                                          model.emailVerification.remaining ==
+                                              null
+                                      ? ReferenceStyle.muted
+                                      : ReferenceStyle.blue,
+                                ),
+                              ),
+                            ),
                     ),
                     const SizedBox(height: 18),
                     ReferenceField(

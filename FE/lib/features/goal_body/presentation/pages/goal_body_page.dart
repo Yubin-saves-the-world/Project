@@ -1,3 +1,4 @@
+import '../../../../ui/core/widgets/dialog_actions.dart';
 import '../../../../ui/core/widgets/app_icon.dart';
 import 'package:flutter/material.dart';
 import '../../../../ui/core/widgets/design_reference_page.dart';
@@ -104,14 +105,17 @@ class _GoalBodyPageState extends State<GoalBodyPage>
                 : '등록된 목표를 새 내용으로 변경해요. 지난 분석 결과는 유지되며, 새 목표와 비교하려면 분석을 다시 시작해야 해요.',
           ),
           actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('취소'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: Text(delete ? '삭제' : '변경'),
-            ),
+            DialogActions([
+              DialogChoice(
+                child: const Text('취소'),
+                onPressed: () => Navigator.pop(context, false),
+              ),
+              DialogChoice(
+                child: Text(delete ? '삭제' : '변경'),
+                onPressed: () => Navigator.pop(context, true),
+                primary: true,
+              ),
+            ]),
           ],
         ),
       ) ??

@@ -1,4 +1,4 @@
-package com.example.fe
+package com.movid.app
 
 import io.flutter.embedding.android.FlutterActivity
 

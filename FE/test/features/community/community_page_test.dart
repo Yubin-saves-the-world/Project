@@ -1,3 +1,4 @@
+import 'package:fe/ui/core/widgets/mascot.dart';
 import 'package:image/image.dart' as img;
 import 'package:http/testing.dart';
 import 'package:fe/core/network/api_client.dart';
@@ -414,7 +415,7 @@ void main() {
     expect(find.textContaining('기기 미리보기'), findsNothing);
     stage = 1;
     await tapText(tester, '다시 확인');
-    expect(find.textContaining('아직 게시글이 없어요'), findsOneWidget);
+    expect(find.byType(KkanyangStrip), findsOneWidget);
     stage = 2;
     await tester.tap(find.byKey(const ValueKey('nav-인공지능 코치')));
     await tester.pumpAndSettle();

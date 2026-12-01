@@ -1,3 +1,4 @@
+import '../../../../ui/core/widgets/compact_button.dart';
 import '../../../../ui/core/widgets/app_icon.dart';
 import '../../../workout/presentation/workout_dependencies.dart';
 import '../../../../ui/core/theme/app_colors.dart';
@@ -163,21 +164,19 @@ class _ExerciseListPageState extends State<ExerciseListPage> {
                       spacing: 8,
                       runSpacing: 4,
                       children: [
-                        OutlinedButton.icon(
+                        CompactButton(
+                          exerciseEquipment[model.filter.equipment] ??
+                              '전체 기구',
                           onPressed: _equipment,
-                          icon: const AppIcon(Icons.tune_rounded, size: 18),
-                          label: Text(
-                            exerciseEquipment[model.filter.equipment] ??
-                                '전체 기구',
-                          ),
+                          icon: Icons.tune_rounded,
+                          kind: CompactButtonKind.outline,
                         ),
-                        OutlinedButton(
+                        CompactButton(
+                          model.filter.difficulty == null
+                              ? '전체 난이도'
+                              : '난이도 ${model.filter.difficulty} 이하',
                           onPressed: _difficulty,
-                          child: Text(
-                            model.filter.difficulty == null
-                                ? '전체 난이도'
-                                : '난이도 ${model.filter.difficulty} 이하',
-                          ),
+                          kind: CompactButtonKind.outline,
                         ),
                         if (model.filter.active)
                           TextButton(

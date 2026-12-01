@@ -292,6 +292,17 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
         workouts: _analysis().workouts,
         exercises: _analysis().exercises,
         onAccessRequired: _analysis().onAccessRequired,
+        gemBalance: () async {
+          final body = await repository.api.send('GET', ApiContract.wallet);
+          return body?['balance'] as int?;
+        },
+        protectedDates: () async {
+          final body = await repository.api.send('GET', ApiContract.myFreeze);
+          return {
+            for (final d in (body?['protected_dates'] as List? ?? const []))
+              d.toString(),
+          };
+        },
       ),
     );
   }

@@ -1,3 +1,4 @@
+import '../../../inbody/data/inbody_models.dart';
 enum AnalysisStatus { pending, done, failed, unknown }
 
 AnalysisStatus analysisStatus(Object? value) => AnalysisStatus.values
@@ -133,6 +134,7 @@ class BodyAnalysis {
     Map<String, String> unavailable = const {},
     List<AnalysisJudgement> judgements = const [],
     this.comparison,
+    this.inbody,
   }) : measures = Map.unmodifiable(measures),
        unavailable = Map.unmodifiable(unavailable),
        judgements = List.unmodifiable(judgements);
@@ -145,6 +147,7 @@ class BodyAnalysis {
   final Map<String, String> unavailable;
   final List<AnalysisJudgement> judgements;
   final AnalysisComparison? comparison;
+  final InbodyRecord? inbody;
   factory BodyAnalysis.fromJson(Map<String, dynamic> json) {
     final measures = json['measures'] as Map?;
     return BodyAnalysis(
@@ -180,6 +183,9 @@ class BodyAnalysis {
           ? AnalysisComparison.fromJson(
               Map<String, dynamic>.from(json['goal_comparison'] as Map),
             )
+          : null,
+      inbody: json['inbody'] is Map
+          ? InbodyRecord.fromJson(Map<String, dynamic>.from(json['inbody'] as Map))
           : null,
     );
   }

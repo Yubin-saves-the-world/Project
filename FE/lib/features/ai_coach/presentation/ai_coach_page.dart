@@ -1,9 +1,12 @@
+import '../../../ui/core/widgets/dialog_actions.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
 
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_contract.dart';
+import '../../../ui/core/widgets/kkanyang_lines.dart';
+import '../../../ui/core/widgets/mascot.dart';
 
 class AiCoachMessage {
   const AiCoachMessage({
@@ -40,6 +43,9 @@ class _AiCoachPageState extends State<AiCoachPage> {
   bool _loading = false;
   bool _sending = false;
   String? _error;
+  final Set<int> _seen = {};
+  late final KkanyangLine _firstLine = KkanyangLines.next('chatFirst');
+  late final String _hint = KkanyangLines.next('chatHint').text;
 
   @override
   void initState() {
@@ -61,18 +67,39 @@ class _AiCoachPageState extends State<AiCoachPage> {
       final list = (data!['messages'] as List)
           .map((e) => AiCoachMessage.fromJson(Map<String, dynamic>.from(e as Map)))
           .toList();
-      setState(() { _messages.clear(); _messages.addAll(list); _loading = false; });
+      setState(() {
+        _messages.clear();
+        _messages.addAll(list);
+        _seen
+          ..clear()
+          ..addAll(list.map((m) => m.messageId));
+        _loading = false;
+      });
       _scrollToBottom();
     } on ApiRequestError catch (e) {
       setState(() { _error = e.failure.displayMessage; _loading = false; });
     }
   }
 
+  int _pendingId = -1;
+  String _waiting = '';
+
   Future<void> _send() async {
     final text = _input.text.trim();
     if (text.isEmpty || _sending) return;
     _input.clear();
-    setState(() { _sending = true; });
+    final pending = AiCoachMessage(
+      messageId: _pendingId--,
+      role: 'user',
+      content: text,
+      createdAt: DateTime.now().toIso8601String(),
+    );
+    _waiting = KkanyangLines.next('chatWaiting').text;
+    setState(() {
+      _messages.add(pending);
+      _sending = true;
+    });
+    _scrollToBottom();
     try {
       final data = await widget.api.send('POST', ApiContract.aiCoachMessages,
           body: {'content': text}, timeout: const Duration(seconds: 60));
@@ -80,18 +107,27 @@ class _AiCoachPageState extends State<AiCoachPage> {
           Map<String, dynamic>.from(data!['user_message'] as Map));
       final assistantMsg = AiCoachMessage.fromJson(
           Map<String, dynamic>.from(data['assistant_message'] as Map));
+      if (!mounted) return;
       setState(() {
-        _messages.add(userMsg);
+        final at = _messages.indexWhere((m) => m.messageId == pending.messageId);
+        if (at >= 0) {
+          _messages[at] = userMsg;
+        } else {
+          _messages.add(userMsg);
+        }
         _messages.add(assistantMsg);
         _sending = false;
       });
       _scrollToBottom();
     } on ApiRequestError catch (e) {
-      setState(() { _sending = false; });
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+      if (!mounted) return;
+      setState(() {
+        _messages.removeWhere((m) => m.messageId == pending.messageId);
+        _sending = false;
+      });
+      if (_input.text.isEmpty) _input.text = text;
+      ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(e.failure.displayMessage)));
-      }
     }
   }
 
@@ -110,7 +146,7 @@ class _AiCoachPageState extends State<AiCoachPage> {
     final colors = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('AI 코치'),
+        title: const Text('인공지능 코치'),
         actions: [
           if (_messages.isNotEmpty)
             IconButton(
@@ -145,19 +181,18 @@ class _AiCoachPageState extends State<AiCoachPage> {
     }
     if (_messages.isEmpty) {
       return Center(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.fitness_center, size: 48, color: colors.primary.withOpacity(0.5)),
-              const SizedBox(height: 16),
-              Text('AI 코치에게 무엇이든 물어보세요!',
-                  style: TextStyle(fontSize: 16, color: colors.onSurface.withOpacity(0.6))),
-              const SizedBox(height: 8),
-              Text('체형, 운동, 건강에 대한 맞춤형 조언을 드려요.',
-                  style: TextStyle(fontSize: 13, color: colors.onSurface.withOpacity(0.4)),
-                  textAlign: TextAlign.center),
+              KkanyangSaysTop(line: _firstLine, height: 150),
+              const SizedBox(height: 18),
+              Text(
+                '체형, 운동, 건강에 대한 맞춤형 조언을 드려요.',
+                style: TextStyle(fontSize: 13, color: colors.onSurface.withValues(alpha: 0.5)),
+                textAlign: TextAlign.center,
+              ),
             ],
           ),
         ),
@@ -169,21 +204,31 @@ class _AiCoachPageState extends State<AiCoachPage> {
       itemCount: _messages.length + (_sending ? 1 : 0),
       itemBuilder: (context, i) {
         if (i == _messages.length) return _buildTypingIndicator(colors);
-        return _buildBubble(_messages[i], colors);
+        return _buildBubble(_messages[i], colors, i);
       },
     );
   }
 
-  Widget _buildBubble(AiCoachMessage msg, ColorScheme colors) {
+  Widget _buildBubble(AiCoachMessage msg, ColorScheme colors, int index) {
     final isUser = msg.role == 'user';
-    return Align(
+    final pain = !isUser &&
+        index > 0 &&
+        _messages[index - 1].role == 'user' &&
+        mentionsPain(_messages[index - 1].content);
+    final bubbleColor = isUser
+        ? colors.primary
+        : pain
+            ? const Color(0xFFEEF4FF)
+            : colors.surfaceContainerHighest;
+    final bubble = Align(
       alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
       child: Container(
         margin: const EdgeInsets.symmetric(vertical: 4),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.75),
         decoration: BoxDecoration(
-          color: isUser ? colors.primary : colors.surfaceContainerHighest,
+          color: bubbleColor,
+          border: pain ? Border.all(color: const Color(0xFFBFD0F5), width: 1.2) : null,
           borderRadius: BorderRadius.only(
             topLeft: const Radius.circular(16),
             topRight: const Radius.circular(16),
@@ -192,44 +237,111 @@ class _AiCoachPageState extends State<AiCoachPage> {
           ),
         ),
         child: Text(
-          msg.content,
+          isUser ? msg.content : keepAll(msg.content),
           style: TextStyle(
             color: isUser ? colors.onPrimary : colors.onSurface,
             fontSize: 14,
+            height: 1.45,
           ),
         ),
       ),
     );
-  }
-
-  Widget _buildTypingIndicator(ColorScheme colors) {
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: Container(
-        margin: const EdgeInsets.symmetric(vertical: 4),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        decoration: BoxDecoration(
-          color: colors.surfaceContainerHighest,
-          borderRadius: const BorderRadius.only(
-            topLeft: Radius.circular(16),
-            topRight: Radius.circular(16),
-            bottomRight: Radius.circular(16),
-            bottomLeft: Radius.circular(4),
-          ),
-        ),
-        child: const SizedBox(
-          width: 40,
-          height: 14,
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+    final animate = !_seen.contains(msg.messageId);
+    if (animate) _seen.add(msg.messageId);
+    Widget row = isUser
+        ? bubble
+        : Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              _Dot(delay: 0),
-              _Dot(delay: 150),
-              _Dot(delay: 300),
+              const Padding(
+                padding: EdgeInsets.only(right: 6, bottom: 4),
+                child: KkanyangAvatar(size: 30),
+              ),
+              Flexible(child: bubble),
             ],
+          );
+    if (pain) {
+      row = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Padding(
+            padding: EdgeInsets.only(left: 36, top: 8),
+            child: Kkanyang(38, height: 104),
+          ),
+          row,
+        ],
+      );
+    }
+    if (!animate || (MediaQuery.maybeDisableAnimationsOf(context) ?? false)) return row;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 380),
+      curve: Curves.easeOutBack,
+      builder: (_, t, child) => Opacity(
+        opacity: t.clamp(0.0, 1.0),
+        child: Transform.translate(
+          offset: Offset(isUser ? 14 * (1 - t) : -14 * (1 - t), 10 * (1 - t)),
+          child: Transform.scale(
+            scale: 0.9 + 0.1 * t,
+            alignment: isUser ? Alignment.bottomRight : Alignment.bottomLeft,
+            child: child,
           ),
         ),
       ),
+      child: row,
+    );
+  }
+
+  Widget _buildTypingIndicator(ColorScheme colors) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        const Padding(
+          padding: EdgeInsets.only(right: 6, bottom: 4),
+          child: KkanyangAvatar(size: 30),
+        ),
+        Container(
+          margin: const EdgeInsets.symmetric(vertical: 4),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            color: colors.surfaceContainerHighest,
+            borderRadius: const BorderRadius.only(
+              topLeft: Radius.circular(16),
+              topRight: Radius.circular(16),
+              bottomRight: Radius.circular(16),
+              bottomLeft: Radius.circular(4),
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(
+                child: Text(
+                  keepAll(_waiting),
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    height: 1.4,
+                    color: colors.onSurface.withValues(alpha: 0.7),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              const SizedBox(
+                width: 28,
+                height: 14,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  children: [
+                    _Dot(delay: 0),
+                    _Dot(delay: 150),
+                    _Dot(delay: 300),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 
@@ -254,7 +366,7 @@ class _AiCoachPageState extends State<AiCoachPage> {
               buildCounter: (_, {required currentLength, required isFocused, maxLength}) => null,
               textInputAction: TextInputAction.newline,
               decoration: InputDecoration(
-                hintText: '궁금한 것을 물어보세요...',
+                hintText: _hint,
                 filled: true,
                 fillColor: colors.surfaceContainerHighest,
                 border: OutlineInputBorder(
@@ -285,8 +397,17 @@ class _AiCoachPageState extends State<AiCoachPage> {
         title: const Text('대화 내용 삭제'),
         content: const Text('AI 코치와의 대화 내용을 모두 삭제할까요?'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('취소')),
-          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('삭제')),
+          DialogActions([
+            DialogChoice(
+              child: const Text('취소'),
+              onPressed: () => Navigator.pop(ctx, false),
+            ),
+            DialogChoice(
+              child: const Text('삭제'),
+              onPressed: () => Navigator.pop(ctx, true),
+              primary: true,
+            ),
+          ]),
         ],
       ),
     );

@@ -9,6 +9,9 @@ import '../../features/exercises/data/exercise_repository.dart';
 import '../../features/exercises/presentation/pages/exercise_list_page.dart';
 import '../../features/goal_body/presentation/pages/goal_body_page.dart';
 import 'package:flutter/material.dart';
+import '../../features/diet/presentation/diet_page.dart';
+import '../../core/network/api_contract.dart';
+import '../../features/correction/presentation/correction_page.dart';
 
 import '../../features/auth/data/models/onboarding_progress.dart';
 import '../../core/media/image_picker_service.dart';
@@ -27,6 +30,7 @@ import '../../ui/core/widgets/app_scaffold.dart';
 import '../../ui/core/widgets/empty_view.dart';
 import '../../core/network/api_client.dart';
 import '../../features/ai_coach/presentation/ai_coach_page.dart';
+import '../../features/rewards/presentation/shop_page.dart';
 
 class MainShell extends StatefulWidget {
   const MainShell({
@@ -180,6 +184,34 @@ class _MainShellState extends State<MainShell> {
     );
   }
 
+  Future<int?> _dietKcal() async {
+    try {
+      final json = await widget.apiClient!.send('GET', ApiContract.dietPlans);
+      return json?['target_kcal'] as int?;
+    } on ApiRequestError catch (e) {
+      if (e.failure.code == 'DIET_NOT_FOUND') return null;
+      rethrow;
+    }
+  }
+
+  Future<int?> _postureIssues() async {
+    final json = await widget.apiClient!.send(
+      'GET',
+      ApiContract.correctionExercises,
+    );
+    if (json?['analysis_id'] == null) return null;
+    return {
+      for (final e in json!['items'] as List) (e as Map)['target_issue'],
+    }.length;
+  }
+
+  void _push(Widget page) => Navigator.push(
+    context,
+    MaterialPageRoute<void>(builder: (_) => page),
+  ).then((_) {
+    if (mounted) setState(() => _homeRevision++);
+  });
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -192,6 +224,26 @@ class _MainShellState extends State<MainShell> {
             isActive: _selectedIndex == 0,
             refreshToken: _homeRevision,
             onOpenAnalysis: _openAnalysis,
+            onOpenShop: widget.apiClient == null
+                ? null
+                : () => Navigator.push(
+                    context,
+                    MaterialPageRoute<void>(
+                      builder: (_) => ShopPage(api: widget.apiClient!),
+                    ),
+                  ).then((_) {
+                    if (mounted) setState(() => _homeRevision++);
+                  }),
+            onOpenDiet: widget.apiClient == null
+                ? null
+                : () => _push(DietPage(api: widget.apiClient!)),
+            onOpenCorrection: widget.apiClient == null
+                ? null
+                : () => _push(CorrectionPage(api: widget.apiClient!)),
+            loadDietKcal: widget.apiClient == null ? null : _dietKcal,
+            loadPostureIssues: widget.apiClient == null
+                ? null
+                : _postureIssues,
             onboarding: widget.onboarding,
             onOpenExercises: widget.exerciseRepository == null
                 ? null
@@ -248,6 +300,7 @@ class _MainShellState extends State<MainShell> {
                           onProfileSaved: widget.onProfileSaved,
                           onNicknameSave: widget.onNicknameSave,
                           onLogout: widget.onLogout,
+                          api: widget.apiClient,
                         ),
                       ),
                     );
@@ -262,6 +315,7 @@ class _MainShellState extends State<MainShell> {
           ),
           WorkoutHistoryPage(
             server: widget.homeServer,
+            showBack: false,
             isActive: _selectedIndex == 2,
             refreshToken: _homeRevision,
           ),

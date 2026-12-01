@@ -1,3 +1,4 @@
+import '../../../../ui/core/widgets/dialog_actions.dart';
 import 'package:flutter/material.dart';
 import '../../../../ui/core/widgets/design_reference_page.dart';
 import '../../../../ui/core/widgets/management_page.dart';
@@ -57,14 +58,17 @@ class _WorkoutRecordPageState extends State<WorkoutRecordPage>
           title: Text(title),
           content: Text(text),
           actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(c, false),
-              child: const Text('취소'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(c, true),
-              child: const Text('삭제'),
-            ),
+            DialogActions([
+              DialogChoice(
+                child: const Text('취소'),
+                onPressed: () => Navigator.pop(c, false),
+              ),
+              DialogChoice(
+                child: const Text('삭제'),
+                onPressed: () => Navigator.pop(c, true),
+                primary: true,
+              ),
+            ]),
           ],
         ),
       ) ??
@@ -292,7 +296,8 @@ class _WorkoutRecordPageState extends State<WorkoutRecordPage>
                       onPressed: () => Navigator.pop(context),
                     )
                   else if (model.log != null)
-                    OutlinedButton(
+                    ReferenceOutlineButton(
+                      '운동 기록 삭제',
                       onPressed: model.canDelete
                           ? () async {
                               if (await confirm(
@@ -306,7 +311,6 @@ class _WorkoutRecordPageState extends State<WorkoutRecordPage>
                               }
                             }
                           : null,
-                      child: const Text('운동 기록 삭제'),
                     ),
                 ],
               ),

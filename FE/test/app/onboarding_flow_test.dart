@@ -65,12 +65,23 @@ void main() {
     expect(find.text('인증번호를 보냈어요'), findsOneWidget);
     await tester.tap(find.text('확인'));
     await tester.pumpAndSettle();
-    await enter(tester, 'signup-code', '000000');
     await enter(tester, 'signup-password', 'password123');
+    await enter(tester, 'signup-code', '123456');
     await tester.tap(find.text('다음'));
     await tester.pumpAndSettle();
+    expect(find.text('필수 약관 동의'), findsNothing);
+    expect(find.text('인증번호를 입력하고 확인을 눌러 주세요.'), findsOneWidget);
     expect(repository.progress.account, isNull);
+    await enter(tester, 'signup-code', '000000');
+    await tester.tap(find.byKey(const Key('signup-code-confirm')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('signup-code-verified')), findsNothing);
     await enter(tester, 'signup-code', '123456');
+    await tester.tap(find.byKey(const Key('signup-code-confirm')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('signup-code-verified')), findsOneWidget);
+    expect(find.byKey(const Key('signup-code-confirm')), findsNothing);
+    expect(repository.progress.account, isNull);
     await tester.tap(find.text('다음'));
     await tester.pumpAndSettle();
     expect(find.text('필수 약관 동의'), findsOneWidget);
@@ -147,9 +158,36 @@ void main() {
     await tester.ensureVisible(find.text('다음'));
     await tester.tap(find.text('다음'));
     await tester.pumpAndSettle();
-    expect(find.text('인증번호 6자리를 입력해 주세요.'), findsOneWidget);
+    expect(find.text('이메일로 인증번호를 받아 확인해 주세요.'), findsOneWidget);
+    expect(find.text('필수 약관 동의'), findsNothing);
     expect(repository.progress.account, isNull);
     expect(find.byType(ReferenceField), findsNWidgets(4));
+  });
+
+  testWidgets('이메일 도메인 오타를 알려 주고 바꾸기를 누르면 고친다', (tester) async {
+    final repository = FakeOnboardingRepository();
+    await tester.pumpWidget(
+      VitalityApp(
+        initialRoute: RoutePaths.signup,
+        onboardingRepository: repository,
+        photoPicker: FakePhotoPicker(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await enter(tester, 'signup-email', 'yubin@gmail.cpm');
+    expect(find.text('혹시 yubin@gmail.com 인가요?'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('signup-email-suggestion-apply')));
+    await tester.pumpAndSettle();
+    final field = tester.widget<TextFormField>(
+      find.descendant(
+        of: find.byKey(const Key('signup-email')),
+        matching: find.byType(TextFormField),
+      ),
+    );
+    expect(field.controller!.text, 'yubin@gmail.com');
+    expect(find.byKey(const Key('signup-email-suggestion')), findsNothing);
+    await enter(tester, 'signup-email', 'yubin@gmail.com');
+    expect(find.byKey(const Key('signup-email-suggestion')), findsNothing);
   });
 
   testWidgets('로그아웃 실패 재시도와 앱 재실행 시 로그인 화면 유지', (tester) async {
@@ -399,6 +437,8 @@ void main() {
             await tester.tap(find.text('확인'));
             await tester.pumpAndSettle();
             await enter(tester, 'signup-code', '123456');
+            await tester.tap(find.byKey(const Key('signup-code-confirm')));
+            await tester.pumpAndSettle();
             await enter(tester, 'signup-password', 'password123');
             await tester.tap(find.text('다음'));
             await tester.pumpAndSettle();
