@@ -7,4 +7,6 @@ import java.util.Optional;
 
 public interface GoalBodyRepository extends JpaRepository<GoalBody, Long> {
     Optional<GoalBody> findTopByUserIdOrderByCreatedAtDesc(Long userId);
+
+    boolean existsBySourcePhotoIdAndStatus(Long photoId, GoalBody.Status status);
 }

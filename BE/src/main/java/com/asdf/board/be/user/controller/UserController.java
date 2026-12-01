@@ -3,7 +3,9 @@ package com.asdf.board.be.user.controller;
 import com.asdf.board.be.user.dto.SignupRequest;
 import com.asdf.board.be.user.dto.UserCreatedResponse;
 import com.asdf.board.be.user.dto.UserMeResponse;
+import com.asdf.board.be.user.dto.UserPatch;
 import com.asdf.board.be.user.service.UserService;
+import org.springframework.web.bind.annotation.PatchMapping;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -40,6 +42,12 @@ public class UserController {
     @GetMapping("/me")
     public UserMeResponse me(@AuthenticationPrincipal Jwt jwt) {
         return userService.getMe(Long.valueOf(jwt.getSubject()));
+    }
+
+    @Operation(summary = "내 정보 수정", description = "닉네임 변경과 동의 변경. terms·privacy는 true만 허용(철회는 회원 탈퇴), body_photo·ai_processing은 철회 가능. 1개 이상 필수.")
+    @PatchMapping("/me")
+    public UserMeResponse patch(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody UserPatch request) {
+        return userService.patch(Long.valueOf(jwt.getSubject()), request);
     }
 
     @Operation(summary = "회원 탈퇴", description = "계정을 withdrawn 상태로 변경하고 개인정보를 삭제합니다. 이후 해당 JWT는 사용할 수 없습니다.")

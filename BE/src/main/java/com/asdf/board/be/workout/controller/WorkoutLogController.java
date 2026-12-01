@@ -3,13 +3,17 @@ package com.asdf.board.be.workout.controller;
 import com.asdf.board.be.global.exception.ApiException;
 import com.asdf.board.be.global.exception.ErrorCode;
 import com.asdf.board.be.global.time.KstTime;
+import com.asdf.board.be.partner.service.GemService;
 import com.asdf.board.be.user.entity.User;
 import com.asdf.board.be.user.repository.UserRepository;
 import com.asdf.board.be.workout.entity.Exercise;
 import com.asdf.board.be.workout.entity.Routine;
 import com.asdf.board.be.workout.entity.WorkoutLog;
 import com.asdf.board.be.workout.entity.WorkoutSet;
+import com.asdf.board.be.workout.dto.WorkoutStatsDto;
 import com.asdf.board.be.workout.repository.*;
+import com.asdf.board.be.workout.service.WorkoutStatsService;
+import org.springframework.format.annotation.DateTimeFormat;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
@@ -37,8 +41,18 @@ public class WorkoutLogController {
     private final RoutineRepository routineRepository;
     private final RoutineItemRepository routineItemRepository;
     private final UserRepository userRepository;
+    private final GemService gemService;
+    private final WorkoutStatsService statsService;
 
     private Long userId(Jwt jwt) { return Long.valueOf(jwt.getSubject()); }
+
+    @GetMapping("/stats")
+    public WorkoutStatsDto stats(
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestParam("start_date") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+            @RequestParam("end_date") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate) {
+        return statsService.stats(userId(jwt), startDate, endDate);
+    }
 
     private User user(Jwt jwt) {
         return userRepository.findById(userId(jwt))
@@ -161,6 +175,7 @@ public class WorkoutLogController {
         result.put("total_sets", sets.size());
         result.put("total_volume_kg", volume);
 
+        int routineGems = 0;
         Routine routine = log.getRoutine();
         if (routine != null) {
             var items = routineItemRepository.findByRoutineIdOrderByOrderNoAsc(routine.getId());
@@ -172,10 +187,14 @@ public class WorkoutLogController {
             if (!items.isEmpty() && done >= items.size()) {
                 routine.setStatus(Routine.Status.done);
                 routineRepository.save(routine);
+                routineGems = gemService.awardRoutine(userId(jwt), routine.getId());
             }
             result.put("routine_status", routine.getStatus().name());
             result.put("routine_progress", Map.of("done", done, "total", items.size()));
         }
+        int setGems = gemService.earnedForSets(userId(jwt), sets.stream().map(WorkoutSet::getId).toList());
+        result.put("gems_earned", setGems + routineGems);
+        result.put("personal_record", isPersonalRecord(log, sets, id, jwt));
         return result;
     }
 
@@ -205,7 +224,9 @@ public class WorkoutLogController {
                 .version(1)
                 .build();
         set = setRepository.save(set);
-        return setToMap(set);
+        Map<String, Object> created = new LinkedHashMap<>(setToMap(set));
+        created.put("gems_earned", gemService.awardSet(userId(jwt), set.getId()));
+        return created;
     }
 
     @PatchMapping("/{id}/sets/{setId}")
@@ -237,6 +258,18 @@ public class WorkoutLogController {
         WorkoutSet set = setRepository.findByLogIdAndId(id, setId)
                 .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
         setRepository.delete(set);
+    }
+
+    private boolean isPersonalRecord(WorkoutLog log, List<WorkoutSet> sets, Long logId, Jwt jwt) {
+        BigDecimal best = sets.stream()
+                .filter(WorkoutSet::getIsDone)
+                .map(WorkoutSet::getWeightKg)
+                .max(Comparator.naturalOrder())
+                .orElse(null);
+        if (best == null || best.signum() <= 0) return false;
+        BigDecimal previous = setRepository.maxDoneWeightBefore(
+                userId(jwt), log.getExercise().getId(), logId, WorkoutLog.Status.completed);
+        return previous != null && best.compareTo(previous) > 0;
     }
 
     private Map<String, Object> logToMap(WorkoutLog log, boolean includeSets) {

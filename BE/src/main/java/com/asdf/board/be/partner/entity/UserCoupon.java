@@ -50,8 +50,21 @@ public class UserCoupon {
     @Column(name = "used_at")
     private LocalDateTime usedAt;
 
+    @Column(name = "code", length = 16)
+    private String code;
+
+    @Column(name = "request_key", length = 64)
+    private String requestKey;
+
+    @Column(name = "gem_spent", nullable = false)
+    private int gemSpent;
+
     @Builder
-    private UserCoupon(User user, Coupon coupon, UserMission userMission, Status status, LocalDate validUntil, LocalDateTime usedAt) {
+    private UserCoupon(User user, Coupon coupon, UserMission userMission, Status status, LocalDate validUntil, LocalDateTime usedAt,
+                       String code, String requestKey, Integer gemSpent) {
+        this.code = code;
+        this.requestKey = requestKey;
+        this.gemSpent = gemSpent != null ? gemSpent : 0;
         this.user = user;
         this.coupon = coupon;
         this.userMission = userMission;

@@ -1,6 +1,8 @@
 package com.asdf.board.be.body.controller;
 
+import com.asdf.board.be.body.entity.GoalBody;
 import com.asdf.board.be.body.entity.Photo;
+import com.asdf.board.be.body.repository.GoalBodyRepository;
 import com.asdf.board.be.body.repository.PhotoRepository;
 import com.asdf.board.be.community.service.PostImageStorage;
 import com.asdf.board.be.global.exception.ApiException;
@@ -34,6 +36,7 @@ public class PhotoController {
     private final PhotoRepository photoRepository;
     private final UserRepository userRepository;
     private final PostImageStorage storage;
+    private final GoalBodyRepository goalBodyRepository;
 
     @Value("${vitality.base-url:http://localhost:8080}")
     private String baseUrl;
@@ -97,6 +100,50 @@ public class PhotoController {
         Photo photo = photoRepository.findById(id).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
         if (!photo.getUser().getId().equals(Long.valueOf(jwt.getSubject()))) throw new ApiException(ErrorCode.FORBIDDEN);
         return photoToMap(photo);
+    }
+
+    @DeleteMapping
+    public Map<String, Object> deleteAll(@RequestParam("type") String type, @AuthenticationPrincipal Jwt jwt) {
+        Long userId = Long.valueOf(jwt.getSubject());
+        Photo.Type photoType;
+        try {
+            photoType = Photo.Type.valueOf(type);
+        } catch (IllegalArgumentException e) {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED);
+        }
+        int deleted = 0;
+        int skipped = 0;
+        for (Photo photo : photoRepository.findByUserIdAndType(userId, photoType)) {
+            if (inUse(photo)) {
+                skipped++;
+            } else {
+                remove(photo);
+                deleted++;
+            }
+        }
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("deleted_count", deleted);
+        m.put("skipped_count", skipped);
+        return m;
+    }
+
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void delete(@PathVariable Long id, @AuthenticationPrincipal Jwt jwt) {
+        Photo photo = photoRepository.findById(id).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
+        if (!photo.getUser().getId().equals(Long.valueOf(jwt.getSubject()))) throw new ApiException(ErrorCode.NOT_FOUND);
+        if (inUse(photo)) throw new ApiException(ErrorCode.PHOTO_IN_USE);
+        remove(photo);
+    }
+
+    private boolean inUse(Photo photo) {
+        return photo.getType() == Photo.Type.goal
+                && goalBodyRepository.existsBySourcePhotoIdAndStatus(photo.getId(), GoalBody.Status.pending);
+    }
+
+    private void remove(Photo photo) {
+        storage.delete(photo.getStorageKey());
+        photoRepository.deleteRow(photo.getId());
     }
 
     private Map<String, Object> photoToMap(Photo p) {

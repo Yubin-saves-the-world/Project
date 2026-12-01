@@ -43,8 +43,9 @@ public class OAuthService {
     @Transactional
     public TokenResponse loginWithGoogle(String idToken) {
         if (googleClientId == null || googleClientId.isBlank()) {
-            throw new ApiException(ErrorCode.INTERNAL_ERROR);
+            throw new ApiException(ErrorCode.SOCIAL_LOGIN_UNAVAILABLE);
         }
+        if (idToken == null || idToken.isBlank()) throw new ApiException(ErrorCode.GOOGLE_LOGIN_FAILED);
         GoogleIdToken.Payload payload;
         try {
             GoogleIdTokenVerifier verifier = new GoogleIdTokenVerifier.Builder(
@@ -52,16 +53,16 @@ public class OAuthService {
                     .setAudience(Collections.singletonList(googleClientId))
                     .build();
             GoogleIdToken token = verifier.verify(idToken);
-            if (token == null) throw new ApiException(ErrorCode.INVALID_CREDENTIALS);
+            if (token == null) throw new ApiException(ErrorCode.GOOGLE_LOGIN_FAILED);
             payload = token.getPayload();
         } catch (ApiException e) {
             throw e;
         } catch (Exception e) {
-            throw new ApiException(ErrorCode.INVALID_CREDENTIALS);
+            throw new ApiException(ErrorCode.GOOGLE_LOGIN_FAILED);
         }
 
         String sub = payload.getSubject();
-        String email = payload.getEmail();
+        String email = trustedEmail(payload.getEmail(), payload.getEmailVerified());
         String name = (String) payload.get("name");
 
         User user = userRepository.findByGoogleSub(sub).orElse(null);
@@ -81,16 +82,20 @@ public class OAuthService {
                     .googleSub(sub)
                     .build());
         }
-        if (user.getStatus() != User.Status.active) throw new ApiException(ErrorCode.UNAUTHORIZED);
+        if (user.getStatus() != User.Status.active) throw new ApiException(ErrorCode.ACCOUNT_INACTIVE);
         return issue(user);
     }
 
     @Transactional
     public TokenResponse loginWithKakao(String accessToken) {
+        if (accessToken == null || accessToken.isBlank()) throw new ApiException(ErrorCode.KAKAO_LOGIN_FAILED);
         JsonNode info = fetchKakaoUserInfo(accessToken);
         long kakaoId = info.get("id").asLong();
         JsonNode kakaoAccount = info.path("kakao_account");
-        String email = kakaoAccount.path("email").asText(null);
+        String email = trustedEmail(
+                kakaoAccount.path("email").asText(null),
+                kakaoAccount.path("is_email_verified").asBoolean(false)
+                        && kakaoAccount.path("is_email_valid").asBoolean(false));
         String nickname = kakaoAccount.path("profile").path("nickname").asText(null);
 
         User user = userRepository.findByKakaoId(kakaoId).orElse(null);
@@ -110,8 +115,13 @@ public class OAuthService {
                     .kakaoId(kakaoId)
                     .build());
         }
-        if (user.getStatus() != User.Status.active) throw new ApiException(ErrorCode.UNAUTHORIZED);
+        if (user.getStatus() != User.Status.active) throw new ApiException(ErrorCode.ACCOUNT_INACTIVE);
         return issue(user);
+    }
+
+    static String trustedEmail(String email, Boolean verified) {
+        if (email == null || email.isBlank() || !Boolean.TRUE.equals(verified)) return null;
+        return email.trim().toLowerCase(java.util.Locale.ROOT);
     }
 
     private TokenResponse issue(User user) {
@@ -129,13 +139,15 @@ public class OAuthService {
                     .GET()
                     .build();
             HttpResponse<String> res = client.send(req, HttpResponse.BodyHandlers.ofString());
-            if (res.statusCode() != 200) throw new ApiException(ErrorCode.INVALID_CREDENTIALS);
+            if (res.statusCode() != 200) throw new ApiException(ErrorCode.KAKAO_LOGIN_FAILED);
             return new ObjectMapper().readTree(res.body());
         } catch (ApiException e) {
             throw e;
-        } catch (IOException | InterruptedException e) {
+        } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new ApiException(ErrorCode.INVALID_CREDENTIALS);
+            throw new ApiException(ErrorCode.SOCIAL_LOGIN_UNAVAILABLE);
+        } catch (IOException e) {
+            throw new ApiException(ErrorCode.SOCIAL_LOGIN_UNAVAILABLE);
         }
     }
 

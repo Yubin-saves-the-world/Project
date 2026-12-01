@@ -6,6 +6,7 @@ import com.asdf.board.be.global.exception.ErrorCode;
 import com.asdf.board.be.user.dto.SignupRequest;
 import com.asdf.board.be.user.dto.UserCreatedResponse;
 import com.asdf.board.be.user.dto.UserMeResponse;
+import com.asdf.board.be.user.dto.UserPatch;
 import com.asdf.board.be.user.entity.User;
 import com.asdf.board.be.user.entity.UserConsent;
 import com.asdf.board.be.user.repository.UserConsentRepository;
@@ -84,6 +85,45 @@ public class UserService {
 
         // 가입 완료된 유저 정보를 응답 DTO로 변환하여 반환한다.
         return UserCreatedResponse.from(user);
+    }
+
+    @Transactional
+    public UserMeResponse patch(Long userId, UserPatch request) {
+        if (request.isEmpty()) {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED);
+        }
+        if (Boolean.FALSE.equals(request.termsAgreed()) || Boolean.FALSE.equals(request.privacyAgreed())) {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED);
+        }
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ApiException(ErrorCode.UNAUTHORIZED));
+        if (request.nickname() != null && !request.nickname().equals(user.getNickname())) {
+            if (userRepository.existsByNickname(request.nickname())) {
+                throw new ApiException(ErrorCode.NICKNAME_DUPLICATED);
+            }
+            user.setNickname(request.nickname());
+        }
+        Map<UserConsent.ConsentType, Boolean> current = new EnumMap<>(UserConsent.ConsentType.class);
+        userConsentRepository.findByUserIdOrderByIdAsc(userId)
+                .forEach(consent -> current.put(consent.getConsentType(), consent.getAgreed()));
+        Map<UserConsent.ConsentType, Boolean> changes = new EnumMap<>(UserConsent.ConsentType.class);
+        changes.put(UserConsent.ConsentType.terms, request.termsAgreed());
+        changes.put(UserConsent.ConsentType.privacy, request.privacyAgreed());
+        changes.put(UserConsent.ConsentType.body_photo, request.bodyPhotoAgreed());
+        changes.put(UserConsent.ConsentType.ai_processing, request.aiProcessingAgreed());
+        changes.forEach((type, value) -> {
+            if (value != null && !value.equals(Boolean.TRUE.equals(current.get(type)))) {
+                userConsentRepository.save(UserConsent.builder()
+                        .user(user)
+                        .consentType(type)
+                        .agreed(value)
+                        .policyVersion(currentPolicyVersion)
+                        .source(UserConsent.Source.settings)
+                        .build());
+            }
+        });
+        userRepository.flush();
+        return getMe(userId);
     }
 
     @Transactional

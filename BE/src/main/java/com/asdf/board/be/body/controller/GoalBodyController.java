@@ -4,6 +4,7 @@ import com.asdf.board.be.body.entity.GoalBody;
 import com.asdf.board.be.body.entity.Photo;
 import com.asdf.board.be.body.repository.GoalBodyRepository;
 import com.asdf.board.be.body.repository.PhotoRepository;
+import com.asdf.board.be.community.service.PostImageStorage;
 import com.asdf.board.be.global.exception.ApiException;
 import com.asdf.board.be.global.exception.ErrorCode;
 import com.asdf.board.be.user.entity.User;
@@ -30,6 +31,24 @@ public class GoalBodyController {
     private final GoalBodyRepository goalBodyRepository;
     private final UserRepository userRepository;
     private final PhotoRepository photoRepository;
+    private final PostImageStorage storage;
+
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void delete(@PathVariable Long id, @AuthenticationPrincipal Jwt jwt) {
+        Long userId = Long.valueOf(jwt.getSubject());
+        GoalBody goal = goalBodyRepository.findById(id)
+                .filter(g -> g.getUser().getId().equals(userId))
+                .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
+        Photo photo = goal.getSourcePhoto();
+        goal.setSourcePhoto(null);
+        goalBodyRepository.delete(goal);
+        goalBodyRepository.flush();
+        if (photo != null && photo.getType() == Photo.Type.goal) {
+            storage.delete(photo.getStorageKey());
+            photoRepository.deleteRow(photo.getId());
+        }
+    }
 
     @GetMapping
     public Map<String, Object> get(@AuthenticationPrincipal Jwt jwt) {

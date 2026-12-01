@@ -55,6 +55,7 @@ public class BodyAnalysisController {
     private final AiAnalysisClient aiClient;
     private final UserProfileRepository profileRepository;
     private final CorrectionExerciseRepository correctionRepository;
+    private final com.asdf.board.be.body.service.InbodyService inbodyService;
     private ObjectMapper objectMapper = new ObjectMapper();
 
     private Long userId(Jwt jwt) { return Long.valueOf(jwt.getSubject()); }
@@ -159,8 +160,11 @@ public class BodyAnalysisController {
             return Map.of("analysis_id", pending.getId());
         }
 
+        log.warn("AI analysis server is not configured (vitality.ai.server-url); marking the analysis as failed");
         BodyAnalysis analysis = analysisRepository.save(builder
-                .status(BodyAnalysis.Status.done)
+                .status(BodyAnalysis.Status.failed)
+                .errorCode(BodyAnalysis.ErrorCode.AI_FAILED)
+                .errorMessage("분석 서버를 사용할 수 없어요. 잠시 후 다시 시도해 주세요.")
                 .completedAt(LocalDateTime.now()).build());
         return Map.of("analysis_id", analysis.getId());
     }
@@ -245,6 +249,7 @@ public class BodyAnalysisController {
         if (exercises.isEmpty()) throw new ApiException(ErrorCode.INTERNAL_ERROR);
 
         List<TargetPart> partOrder = priorityParts(analysis);
+        InbodyPlan inbodyPlan = inbodyPlan(u.getId());
         List<Integer> dayOffsets = spreadDays(weeklyFrequency(u.getId()));
         List<Map<String, Object>> routines = new ArrayList<>();
         LocalDate today = LocalDate.now();
@@ -281,9 +286,11 @@ public class BodyAnalysisController {
                         .routine(r)
                         .exercise(partExercises.get(j))
                         .orderNo(j + 1)
-                        .targetSets(3)
-                        .targetReps(10)
-                        .reason(j == 0 ? itemReason(part, analysis) : partLabel(part) + " 강화에 효과적인 운동이에요.")
+                        .targetSets(inbodyPlan.sets())
+                        .targetReps(inbodyPlan.reps())
+                        .reason(j == 0
+                                ? itemReason(part, analysis) + (inbodyPlan.note() == null ? "" : " " + inbodyPlan.note())
+                                : partLabel(part) + " 강화에 효과적인 운동이에요.")
                         .build());
             }
 
@@ -338,6 +345,27 @@ public class BodyAnalysisController {
             if (!order.contains(p)) order.add(p);
         }
         return order;
+    }
+
+    record InbodyPlan(int sets, int reps, String note) {
+    }
+
+    private InbodyPlan inbodyPlan(Long userId) {
+        var inbody = inbodyService.recent(userId).orElse(null);
+        if (inbody == null) return new InbodyPlan(3, 10, null);
+        boolean female = profileRepository.findFirstByUserIdOrderByIdDesc(userId)
+                .map(p -> p.getGender() == com.asdf.board.be.user.entity.UserProfile.Gender.female).orElse(false);
+        if (inbody.getSkeletalMuscleKg() != null) {
+            double ratio = inbody.getSkeletalMuscleKg().doubleValue() / inbody.getWeightKg().doubleValue();
+            if (ratio < (female ? 0.33 : 0.40)) {
+                return new InbodyPlan(4, 8, "인바디 골격근 비율이 낮아 근력 위주(4세트 8회)로 구성했어요.");
+            }
+        }
+        BigDecimal fat = inbody.fatPercent();
+        if (fat != null && fat.doubleValue() >= (female ? 32 : 25)) {
+            return new InbodyPlan(3, 15, "인바디 체지방률이 높아 반복 수를 늘렸어요(3세트 15회).");
+        }
+        return new InbodyPlan(3, 10, null);
     }
 
     private int weeklyFrequency(Long userId) {
@@ -406,6 +434,8 @@ public class BodyAnalysisController {
         m.put("measurement_version", a.getMeasurementVersion());
         m.put("text_summary", a.getTextSummary());
         m.put("completed_at", KstTime.iso(a.getCompletedAt()));
+        m.put("inbody", inbodyService.near(a.getUser().getId(), a.getCreatedAt().toLocalDate())
+                .map(com.asdf.board.be.body.dto.InbodyDto::from).orElse(null));
 
         Map<String, Object> measures = new LinkedHashMap<>();
         measures.put("shoulder_tilt_deg", a.getShoulderTiltDeg());

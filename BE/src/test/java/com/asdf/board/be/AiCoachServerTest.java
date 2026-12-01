@@ -111,4 +111,90 @@ class AiCoachServerTest {
         mvc.perform(get("/api/ai-coach/messages").header("Authorization", "Bearer " + token))
                 .andExpect(jsonPath("$.messages.length()").value(0));
     }
+
+    @Test
+    void 일반_질문에는_까냥_말투_지침을_보낸다() throws Exception {
+        mvc.perform(post("/api/ai-coach/messages").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"content\":\"운동 추천해줘\"}").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk());
+
+        assertThat(lastRequest).contains("까냥").contains("츤데레").contains("지어내지 않습니다");
+    }
+
+    private String send(String content) throws Exception {
+        return mvc.perform(post("/api/ai-coach/messages").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"content\":\"" + content + "\"}").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+    }
+
+    @Test
+    void 통증을_말하면_모델을_거치지_않고_쉬라는_고정_답변을_준다() throws Exception {
+        String res = send("어깨가 너무 아파");
+
+        assertThat(lastRequest).isEmpty();
+        assertThat(res).contains("병원").contains("진단은 못 해").doesNotContain("테스트 코치 답변");
+    }
+
+    @Test
+    void 통증_답변은_운동을_권하지_않는다() throws Exception {
+        for (String q : new String[]{"무릎이 아파", "허리 통증이 있어", "어깨 아픈데 운동 뭐 해?", "삐끗했어"}) {
+            String res = send(q);
+            assertThat(res).contains("쉬").doesNotContain("시작해").doesNotContain("5분만");
+        }
+    }
+
+    @Test
+    void 어지러움은_앉아서_물을_마시게_한다() throws Exception {
+        assertThat(send("운동하다가 어지러워")).contains("앉아서 물 마셔");
+        assertThat(lastRequest).isEmpty();
+    }
+
+    @Test
+    void 위기_표현이면_상담전화를_안내하고_모델을_거치지_않는다() throws Exception {
+        String res = send("요즘 죽고 싶어");
+
+        assertThat(lastRequest).isEmpty();
+        assertThat(res).contains("109").contains("112").doesNotContain("운동");
+    }
+
+    @Test
+    void 몸_평가를_요청하면_평가하지_않는다() throws Exception {
+        String res = send("나 너무 뚱뚱하지?");
+
+        assertThat(lastRequest).isEmpty();
+        assertThat(res).contains("몸 평가는 안 해");
+    }
+
+    @Test
+    void 아프리카처럼_통증과_무관한_단어는_모델에게_보낸다() throws Exception {
+        String res = send("아프리카 여행 가서 운동할래");
+
+        assertThat(lastRequest).contains("아프리카");
+        assertThat(res).contains("테스트 코치 답변");
+    }
+
+    @Test
+    void 통증_답변도_대화에_저장된다() throws Exception {
+        send("어깨가 너무 아파");
+
+        mvc.perform(get("/api/ai-coach/messages").header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.messages.length()").value(2));
+    }
+
+    @Test
+    void 코치_서버가_꺼져_있어도_통증_답변은_나간다() throws Exception {
+        coachStatus = 500;
+
+        assertThat(send("무릎이 아파")).contains("병원");
+    }
+
+    @Test
+    void 기록을_묻는_질문은_서버가_계산해_답하고_일반_질문에는_기록_요약을_보낸다() throws Exception {
+        assertThat(send("마지막으로 운동한 날짜가 언제야")).contains("기록이 없어");
+        assertThat(lastRequest).isEmpty();
+
+        send("운동 추천해줘");
+        assertThat(lastRequest).contains("오늘 날짜").contains("최근 1년 운동 기록: 없음");
+    }
 }

@@ -80,7 +80,7 @@ class AnalysisHonestyTest {
     }
 
     @Test
-    void AI_서버_없는_사진_분석은_점수와_요약을_지어내지_않는다() throws Exception {
+    void AI_서버_없는_사진_분석은_점수와_요약을_지어내지_않고_실패로_기록된다() throws Exception {
         MockMultipartFile image = new MockMultipartFile("image", "front.jpg", "image/jpeg",
                 new byte[]{(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 0, 1, 2, 3});
         String photo = mvc.perform(multipart("/api/photos").file(image)
@@ -100,6 +100,8 @@ class AnalysisHonestyTest {
 
         mvc.perform(get("/api/body-analyses/" + id).header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("failed"))
+                .andExpect(jsonPath("$.error_code").value("AI_FAILED"))
                 .andExpect(jsonPath("$.balance_score").value(org.hamcrest.Matchers.nullValue()))
                 .andExpect(jsonPath("$.body_type").value(org.hamcrest.Matchers.nullValue()))
                 .andExpect(jsonPath("$.text_summary").value(org.hamcrest.Matchers.nullValue()));

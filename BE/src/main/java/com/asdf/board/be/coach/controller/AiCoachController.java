@@ -2,6 +2,9 @@ package com.asdf.board.be.coach.controller;
 
 import com.asdf.board.be.body.entity.BodyAnalysis;
 import com.asdf.board.be.body.repository.BodyAnalysisRepository;
+import com.asdf.board.be.coach.CoachPrompt;
+import com.asdf.board.be.coach.CoachRecords;
+import com.asdf.board.be.partner.repository.StreakFreezeUseRepository;
 import com.asdf.board.be.coach.entity.AiChatMessage;
 import com.asdf.board.be.coach.repository.AiChatMessageRepository;
 import com.asdf.board.be.global.exception.ApiException;
@@ -43,11 +46,6 @@ import java.util.*;
 @Transactional
 public class AiCoachController {
 
-    private static final String SYSTEM_PROMPT =
-        "당신은 체형 분석 전문 AI 피트니스 코치입니다. 아래 회원 정보를 참고해 맞춤형 운동과 건강 관리 조언을 한국어로 제공합니다. " +
-        "응답은 따뜻하고 친근하게, 300자 이내로 간결하게 해주세요. 회원 정보에 없는 내용은 지어내지 말고, " +
-        "의학적 진단은 하지 않으며 통증이나 질병이 언급되면 전문 의료인 상담을 권장합니다.";
-
     private final AiChatMessageRepository chatRepository;
     private final UserRepository userRepository;
     private final BodyAnalysisRepository analysisRepository;
@@ -57,8 +55,13 @@ public class AiCoachController {
     private final WorkoutLogRepository workoutLogRepository;
     private final WorkoutSetRepository workoutSetRepository;
 
+    private final StreakFreezeUseRepository freezeUseRepository;
+    private final com.asdf.board.be.body.service.InbodyService inbodyService;
+
     @Value("${vitality.coach.server-url:}")
     private String coachServerUrl;
+
+    private static final int RECORD_LOOKBACK_DAYS = 365;
 
     private final RestTemplate restTemplate = coachRestTemplate();
 
@@ -84,7 +87,9 @@ public class AiCoachController {
         if (content.length() > 500) throw new ApiException(ErrorCode.VALIDATION_FAILED);
 
         List<AiChatMessage> history = recent(chatRepository.findTop10ByUser_IdOrderByCreatedAtDesc(userId));
-        String reply = askCoach(history, userId, content);
+        String reply = CoachPrompt.fixedReply(content)
+                .or(() -> records(userId, today()).answer(content))
+                .orElseGet(() -> askCoach(history, userId, content));
 
         AiChatMessage userMsg = chatRepository.save(AiChatMessage.builder()
                 .user(user).role(AiChatMessage.Role.user).content(content).build());
@@ -124,7 +129,7 @@ public class AiCoachController {
         messages.add(Map.of("role", "user", "content", userContent));
 
         Map<String, Object> request = new LinkedHashMap<>();
-        request.put("system", SYSTEM_PROMPT + "\n\n[회원 정보]\n" + buildMemberContext(userId));
+        request.put("system", CoachPrompt.system(buildMemberContext(userId)));
         request.put("messages", messages);
 
         try {
@@ -146,6 +151,14 @@ public class AiCoachController {
               .append(", 목표 ").append(p.getGoalType()).append(", 주 ").append(p.getWeeklyFrequency())
               .append("회 운동, 경험 ").append(p.getExperienceLevel()).append("\n");
         });
+        inbodyService.recent(userId).ifPresent(r -> {
+            sb.append("- 최근 인바디(").append(r.getMeasuredOn()).append("): 체중 ").append(r.getWeightKg()).append("kg");
+            if (r.getSkeletalMuscleKg() != null) sb.append(", 골격근량 ").append(r.getSkeletalMuscleKg()).append("kg");
+            if (r.fatPercent() != null) sb.append(", 체지방률 ").append(r.fatPercent()).append("%");
+            if (r.getBmrKcal() != null) sb.append(", 기초대사량 ").append(r.getBmrKcal()).append("kcal");
+            if (r.getVisceralFatLevel() != null) sb.append(", 내장지방 레벨 ").append(r.getVisceralFatLevel());
+            sb.append("\n");
+        });
         var analyses = analysisRepository.findByUserIdOrderByCreatedAtDesc(userId, PageRequest.of(0, 1));
         if (!analyses.isEmpty()) {
             BodyAnalysis a = analyses.getContent().get(0);
@@ -159,7 +172,9 @@ public class AiCoachController {
                 sb.append("\n");
             }
         }
-        LocalDate today = LocalDate.now(ZoneId.of("Asia/Seoul"));
+        LocalDate today = today();
+        CoachRecords records = records(userId, today);
+        sb.append(records.summary());
         Optional<Routine> routine = routineRepository.findByUserIdAndScheduledDate(userId, today);
         routine.ifPresent(r -> {
             List<String> names = routineItemRepository.findByRoutineIdOrderByOrderNoAsc(r.getId()).stream()
@@ -167,7 +182,36 @@ public class AiCoachController {
             sb.append("- 오늘 루틴: ").append(r.getTitle()).append(" (").append(String.join(", ", names)).append(")\n");
         });
         sb.append(completedTodaySummary(userId, today));
-        return sb.length() == 0 ? "- 등록된 정보가 없어요.\n" : sb.toString();
+        sb.append(pastSummary(userId, today));
+        return sb.toString();
+    }
+
+    private LocalDate today() {
+        return LocalDate.now(ZoneId.of("Asia/Seoul"));
+    }
+
+    private CoachRecords records(Long userId, LocalDate today) {
+        LocalDate from = today.minusDays(RECORD_LOOKBACK_DAYS);
+        return new CoachRecords(today,
+                workoutLogRepository.completedDates(userId, from, today),
+                freezeUseRepository.datesSince(userId, from));
+    }
+
+    private String pastSummary(Long userId, LocalDate today) {
+        List<WorkoutLog> logs = workoutLogRepository
+                .findByUserIdAndDateRange(userId, today.minusDays(RECORD_LOOKBACK_DAYS), today.minusDays(1),
+                        WorkoutLog.Status.completed, PageRequest.of(0, 60))
+                .getContent();
+        Map<LocalDate, Set<String>> byDate = new TreeMap<>(Comparator.reverseOrder());
+        for (WorkoutLog log : logs) {
+            byDate.computeIfAbsent(log.getWorkoutDate(), d -> new LinkedHashSet<>()).add(log.getExercise().getName());
+        }
+        if (byDate.isEmpty()) return "";
+        StringBuilder sb = new StringBuilder("- 지난 운동 기록(최근 5일치):\n");
+        byDate.entrySet().stream().limit(5).forEach(e -> sb.append("  ")
+                .append(CoachRecords.label(e.getKey())).append(": ")
+                .append(String.join(", ", e.getValue().stream().limit(4).toList())).append("\n"));
+        return sb.toString();
     }
 
     private String completedTodaySummary(Long userId, LocalDate today) {
