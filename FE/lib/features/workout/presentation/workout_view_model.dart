@@ -52,8 +52,27 @@ class WorkoutViewModel extends ChangeNotifier {
     return end.difference(start).inSeconds.clamp(0, 3600);
   }
 
-  int get remaining =>
-      ((draft['rest_target'] as int? ?? restTarget) - rested).clamp(0, 3600);
+  int get restTotal =>
+      (draft['rest_target'] as int? ?? restTarget) +
+      (draft['rest_extra'] as int? ?? 0);
+  bool get resting => restStarted != null && draft['rest_stopped'] == null;
+  DateTime? get restEndsAt =>
+      resting ? restStarted!.add(Duration(seconds: restTotal)) : null;
+  int get remaining => (restTotal - rested).clamp(0, 3600);
+
+  Future<void> adjustRest(int seconds) async {
+    if (!canWrite || !resting) return;
+    final base = draft['rest_target'] as int? ?? restTarget;
+    final extra = draft['rest_extra'] as int? ?? 0;
+    final total = (base + extra + seconds).clamp(
+      min(max(10, rested), 600),
+      600,
+    );
+    draft['rest_extra'] = total - base;
+    await _persist();
+    changed();
+  }
+
   int get nextNumber {
     final highest = log?.sets.fold<int>(0, (n, s) => max(n, s.number)) ?? 0;
     return max(highest + 1, draft['next_number'] as int? ?? 1);
@@ -198,13 +217,16 @@ class WorkoutViewModel extends ChangeNotifier {
         'is_done': true,
         if (restStarted != null) 'rest_sec': rested,
       };
-      draft = {
-        ...draft,
-        'pending': body,
-        'next_number': nextNumber + 1,
-        'rest_started': now().toUtc().toIso8601String(),
-        'rest_target': draft['rest_target'] ?? restTarget,
-      }..remove('rest_stopped');
+      draft =
+          {
+              ...draft,
+              'pending': body,
+              'next_number': nextNumber + 1,
+              'rest_started': now().toUtc().toIso8601String(),
+              'rest_target': draft['rest_target'] ?? restTarget,
+            }
+            ..remove('rest_stopped')
+            ..remove('rest_extra');
       // Persist before sending. A crash or lost response must reuse this exact UUID/body.
       await _persist();
       await dependencies.repository.add(log!.id, body);

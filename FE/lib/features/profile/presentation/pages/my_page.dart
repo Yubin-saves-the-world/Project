@@ -30,6 +30,7 @@ import '../../../diet/presentation/diet_page.dart';
 import '../../../community/presentation/my_reports_page.dart';
 import '../../../marketplace/presentation/partner_page.dart';
 import '../../../workout/presentation/pages/workout_stats_page.dart';
+import '../../../notifications/presentation/notification_settings_page.dart';
 
 class MyPage extends StatefulWidget {
   const MyPage({
@@ -201,8 +202,15 @@ class _MyPageState extends State<MyPage> {
           ),
           actions: [
             DialogActions([
-                DialogChoice(child: const Text('나중에'), onPressed: () => Navigator.pop(context, false)),
-                DialogChoice(child: const Text('새로 만들기'), onPressed: () => Navigator.pop(context, true), primary: true),
+              DialogChoice(
+                child: const Text('나중에'),
+                onPressed: () => Navigator.pop(context, false),
+              ),
+              DialogChoice(
+                child: const Text('새로 만들기'),
+                onPressed: () => Navigator.pop(context, true),
+                primary: true,
+              ),
             ]),
           ],
         ),
@@ -231,7 +239,11 @@ class _MyPageState extends State<MyPage> {
               content: Text(model.error!),
               actions: [
                 DialogActions([
-                    DialogChoice(child: const Text('확인'), onPressed: () => Navigator.pop(context), primary: true),
+                  DialogChoice(
+                    child: const Text('확인'),
+                    onPressed: () => Navigator.pop(context),
+                    primary: true,
+                  ),
                 ]),
               ],
             ),
@@ -255,8 +267,15 @@ class _MyPageState extends State<MyPage> {
         content: const Text('다시 로그인하면 기록은 그대로 남아 있어요.'),
         actions: [
           DialogActions([
-              DialogChoice(child: const Text('취소'), onPressed: () => Navigator.pop(context, false)),
-              DialogChoice(child: const Text('로그아웃'), onPressed: () => Navigator.pop(context, true), primary: true),
+            DialogChoice(
+              child: const Text('취소'),
+              onPressed: () => Navigator.pop(context, false),
+            ),
+            DialogChoice(
+              child: const Text('로그아웃'),
+              onPressed: () => Navigator.pop(context, true),
+              primary: true,
+            ),
           ]),
         ],
       ),
@@ -280,7 +299,13 @@ class _MyPageState extends State<MyPage> {
     child: Column(
       children: [
         for (var i = 0; i < children.length; i++) ...[
-          if (i > 0) const Divider(height: 1, indent: 16, endIndent: 16, color: AppColors.border),
+          if (i > 0)
+            const Divider(
+              height: 1,
+              indent: 16,
+              endIndent: 16,
+              color: AppColors.border,
+            ),
           children[i],
         ],
       ],
@@ -480,6 +505,13 @@ class _MyPageState extends State<MyPage> {
             ),
             const SizedBox(height: 10),
             _card([
+              if (widget.api != null)
+                _row(
+                  '알림 설정',
+                  '',
+                  () => _open(NotificationSettingsPage(api: widget.api!)),
+                  icon: Icons.notifications_none_rounded,
+                ),
               if (settings != null) ...[
                 _row(
                   '내 계정 정보',

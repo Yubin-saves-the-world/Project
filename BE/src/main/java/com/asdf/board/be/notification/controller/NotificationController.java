@@ -36,14 +36,13 @@ public class NotificationController {
     }
 
     @GetMapping("/settings")
-    public List<Map<String, Object>> getSettings(@AuthenticationPrincipal Jwt jwt) {
-        List<NotificationSetting> settings = settingRepository.findByIdUserId(userId(jwt));
-        if (settings.isEmpty()) {
-            return Arrays.stream(NotificationSetting.Type.values())
-                    .map(t -> defaultSetting(t))
-                    .toList();
-        }
-        return settings.stream().map(this::toMap).toList();
+    public Map<String, Object> getSettings(@AuthenticationPrincipal Jwt jwt) {
+        Map<NotificationSetting.Type, NotificationSetting> saved = new EnumMap<>(NotificationSetting.Type.class);
+        for (NotificationSetting s : settingRepository.findByIdUserId(userId(jwt))) saved.put(s.getId().getType(), s);
+        List<Map<String, Object>> items = Arrays.stream(NotificationSetting.Type.values())
+                .map(t -> saved.containsKey(t) ? toMap(saved.get(t)) : defaultSetting(t))
+                .toList();
+        return Map.of("items", items);
     }
 
     @PutMapping("/settings/{type}")

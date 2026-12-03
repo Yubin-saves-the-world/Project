@@ -64,6 +64,9 @@ abstract final class ApiContract {
   static String correctionExercise(int id) => '$correctionExercises/$id';
   static const dietPlans = '$prefix/diet-plans';
   static const streaks = '$prefix/streaks';
+  static const notificationSettings = '$prefix/notifications/settings';
+  static String notificationSetting(String type) =>
+      '$notificationSettings/$type';
   static const workoutStats = '$workoutLogs/stats';
   static const partnerProducts = '$prefix/partner-products';
   static const currentMission = '$prefix/missions/current';

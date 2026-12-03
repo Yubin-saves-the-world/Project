@@ -77,7 +77,16 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('휴식 중'), findsOneWidget);
       await capture(tester, 'workout-rest-$scale');
-      await tester.ensureVisible(find.text('수정'));
+      await tester.scrollUntilVisible(
+        find.text('수정'),
+        100,
+        scrollable: find
+            .descendant(
+              of: find.byType(ListView),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.text('수정'));
       await tester.pumpAndSettle();

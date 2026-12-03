@@ -31,6 +31,7 @@ import '../../ui/core/widgets/empty_view.dart';
 import '../../core/network/api_client.dart';
 import '../../features/ai_coach/presentation/ai_coach_page.dart';
 import '../../features/rewards/presentation/shop_page.dart';
+import '../../features/notifications/workout_reminders.dart';
 
 class MainShell extends StatefulWidget {
   const MainShell({
@@ -82,7 +83,7 @@ class MainShell extends StatefulWidget {
   State<MainShell> createState() => _MainShellState();
 }
 
-class _MainShellState extends State<MainShell> {
+class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   late int _selectedIndex;
   int _homeRevision = 0;
 
@@ -93,6 +94,19 @@ class _MainShellState extends State<MainShell> {
     widget.homeRequests?.addListener(_returnHome);
     widget.settingsRequests?.addListener(_openPrivacy);
     homeTabRequests.addListener(_returnHome);
+    WidgetsBinding.instance.addObserver(this);
+    final api = widget.apiClient;
+    if (api != null) {
+      WorkoutReminders.instance.attach(api, owner: this);
+      WorkoutReminders.instance.refresh();
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && widget.apiClient != null) {
+      WorkoutReminders.instance.refresh();
+    }
   }
 
   void _openPrivacy() {
@@ -142,6 +156,8 @@ class _MainShellState extends State<MainShell> {
     widget.homeRequests?.removeListener(_returnHome);
     widget.settingsRequests?.removeListener(_openPrivacy);
     homeTabRequests.removeListener(_returnHome);
+    WidgetsBinding.instance.removeObserver(this);
+    if (widget.apiClient != null) WorkoutReminders.instance.detach(owner: this);
     super.dispose();
   }
 
@@ -205,12 +221,13 @@ class _MainShellState extends State<MainShell> {
     }.length;
   }
 
-  void _push(Widget page) => Navigator.push(
-    context,
-    MaterialPageRoute<void>(builder: (_) => page),
-  ).then((_) {
-    if (mounted) setState(() => _homeRevision++);
-  });
+  void _push(Widget page) =>
+      Navigator.push(
+        context,
+        MaterialPageRoute<void>(builder: (_) => page),
+      ).then((_) {
+        if (mounted) setState(() => _homeRevision++);
+      });
 
   @override
   Widget build(BuildContext context) {
@@ -226,14 +243,15 @@ class _MainShellState extends State<MainShell> {
             onOpenAnalysis: _openAnalysis,
             onOpenShop: widget.apiClient == null
                 ? null
-                : () => Navigator.push(
-                    context,
-                    MaterialPageRoute<void>(
-                      builder: (_) => ShopPage(api: widget.apiClient!),
-                    ),
-                  ).then((_) {
-                    if (mounted) setState(() => _homeRevision++);
-                  }),
+                : () =>
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute<void>(
+                          builder: (_) => ShopPage(api: widget.apiClient!),
+                        ),
+                      ).then((_) {
+                        if (mounted) setState(() => _homeRevision++);
+                      }),
             onOpenDiet: widget.apiClient == null
                 ? null
                 : () => _push(DietPage(api: widget.apiClient!)),
@@ -241,9 +259,7 @@ class _MainShellState extends State<MainShell> {
                 ? null
                 : () => _push(CorrectionPage(api: widget.apiClient!)),
             loadDietKcal: widget.apiClient == null ? null : _dietKcal,
-            loadPostureIssues: widget.apiClient == null
-                ? null
-                : _postureIssues,
+            loadPostureIssues: widget.apiClient == null ? null : _postureIssues,
             onboarding: widget.onboarding,
             onOpenExercises: widget.exerciseRepository == null
                 ? null

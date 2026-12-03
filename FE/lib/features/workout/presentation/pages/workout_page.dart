@@ -2,6 +2,9 @@ import '../../../../ui/core/widgets/dialog_actions.dart';
 import 'workout_summary_page.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import '../../../../ui/core/theme/app_colors.dart';
+import '../../../notifications/workout_reminders.dart';
 import '../../../../ui/core/widgets/design_reference_page.dart';
 import '../../../../ui/core/widgets/management_page.dart';
 import '../../../../ui/core/widgets/mascot.dart';
@@ -44,16 +47,28 @@ class _WorkoutPageState extends State<WorkoutPage> with WidgetsBindingObserver {
   late final Timer timer;
   final weight = TextEditingController(), reps = TextEditingController();
   bool _expiryChecked = false, _showingSummary = false;
+  Object? _alertedRest;
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    WorkoutReminders.instance.cancelRestEnd();
+    WorkoutReminders.instance.askPermission();
     reload();
     weight.text = widget.targetWeight?.toString() ?? '';
     reps.text = widget.targetReps?.toString() ?? '';
     timer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) return;
       setState(() {});
+      final started = model.draft['rest_started'];
+      if (model.resting &&
+          model.remaining == 0 &&
+          started != null &&
+          _alertedRest != started) {
+        _alertedRest = started;
+        HapticFeedback.heavyImpact();
+        HapticFeedback.vibrate();
+      }
       if (model.log?.status == 'in_progress' &&
           model.elapsed >= 21600 &&
           !_expiryChecked) {
@@ -65,11 +80,30 @@ class _WorkoutPageState extends State<WorkoutPage> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) reload();
+    if (state == AppLifecycleState.resumed) {
+      WorkoutReminders.instance.cancelRestEnd();
+      reload();
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      _scheduleRestEnd();
+    }
+  }
+
+  void _scheduleRestEnd() {
+    final end = model.restEndsAt;
+    if (end == null || model.remaining <= 0 || model.closed) {
+      WorkoutReminders.instance.cancelRestEnd();
+      return;
+    }
+    WorkoutReminders.instance.scheduleRestEnd(
+      end.toLocal(),
+      model.log?.name ?? '운동',
+    );
   }
 
   @override
   void dispose() {
+    _scheduleRestEnd();
     timer.cancel();
     WidgetsBinding.instance.removeObserver(this);
     model.dispose();
@@ -192,7 +226,8 @@ class _WorkoutPageState extends State<WorkoutPage> with WidgetsBindingObserver {
                     if (model.loading)
                       const Center(child: CircularProgressIndicator())
                     else if (model.log case final log?) ...[
-                      if (MediaQuery.textScalerOf(context).scale(1) <= 1.15) ...[
+                      if (MediaQuery.textScalerOf(context).scale(1) <=
+                          1.15) ...[
                         const KkanyangStrip(pool: 'workoutMid', height: 76),
                         const SizedBox(height: 16),
                       ],
@@ -236,35 +271,7 @@ class _WorkoutPageState extends State<WorkoutPage> with WidgetsBindingObserver {
                       const SizedBox(height: 20),
                       if (model.restStarted != null &&
                           log.activeAt(model.now())) ...[
-                        AnalysisPanel(
-                          children: [
-                            Text(
-                              model.draft['rest_stopped'] != null
-                                  ? '휴식 마침'
-                                  : model.remaining == 0
-                                  ? '휴식 시간이 지났어요'
-                                  : '휴식 중',
-                              style: ReferenceStyle.text(16, 24),
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              clock(model.remaining),
-                              style: ReferenceStyle.text(
-                                28,
-                                36,
-                                color: ReferenceStyle.blue,
-                              ),
-                            ),
-                            Text('실제 휴식 ${model.rested}초'),
-                            if (model.draft['rest_stopped'] == null)
-                              TextButton(
-                                onPressed: model.canWrite
-                                    ? model.stopRest
-                                    : null,
-                                child: const Text('휴식 마치기'),
-                              ),
-                          ],
-                        ),
+                        _RestTimer(model: model, clock: clock),
                         const SizedBox(height: 16),
                       ],
                       if (log.sets.isEmpty) const Text('아직 기록한 세트가 없어요.'),
@@ -617,4 +624,103 @@ class _FinishEditorState extends State<_FinishEditor> {
       ),
     ),
   );
+}
+
+class _RestTimer extends StatelessWidget {
+  const _RestTimer({required this.model, required this.clock});
+  final WorkoutViewModel model;
+  final String Function(int) clock;
+
+  @override
+  Widget build(BuildContext context) {
+    final resting = model.resting;
+    final done = resting && model.remaining == 0;
+    final total = model.restTotal <= 0 ? 1 : model.restTotal;
+    final progress = resting ? model.remaining / total : 0.0;
+    final status = !resting
+        ? '휴식 마침'
+        : done
+        ? '휴식 끝! 다음 세트를 시작해 보세요'
+        : '휴식 중';
+    final enabled = model.canWrite && resting;
+    return AnalysisPanel(
+      children: [
+        Text(
+          status,
+          key: const Key('rest-status'),
+          textAlign: TextAlign.center,
+          style: ReferenceStyle.text(
+            16,
+            24,
+            weight: FontWeight.w500,
+            color: done ? AppColors.primary : ReferenceStyle.ink,
+          ),
+        ),
+        const SizedBox(height: 16),
+        Center(
+          child: SizedBox.square(
+            dimension: 148,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                CircularProgressIndicator(
+                  value: progress.clamp(0.0, 1.0),
+                  strokeWidth: 8,
+                  strokeCap: StrokeCap.round,
+                  backgroundColor: AppColors.soft,
+                  color: AppColors.primary,
+                ),
+                Center(
+                  child: Text(
+                    clock(model.remaining),
+                    key: const Key('rest-remaining'),
+                    style: ReferenceStyle.text(
+                      32,
+                      40,
+                      weight: FontWeight.w500,
+                      color: done ? AppColors.muted : ReferenceStyle.ink,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Text(
+          '실제 휴식 ${model.rested}초',
+          textAlign: TextAlign.center,
+          style: ReferenceStyle.text(13, 20, color: AppColors.muted),
+        ),
+        if (resting) ...[
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  key: const Key('rest-minus'),
+                  onPressed: enabled && !done
+                      ? () => model.adjustRest(-10)
+                      : null,
+                  child: const Text('−10초'),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: OutlinedButton(
+                  key: const Key('rest-plus'),
+                  onPressed: enabled ? () => model.adjustRest(30) : null,
+                  child: const Text('+30초'),
+                ),
+              ),
+            ],
+          ),
+          TextButton(
+            onPressed: model.canWrite ? model.stopRest : null,
+            child: const Text('휴식 마치기'),
+          ),
+        ],
+      ],
+    );
+  }
 }
