@@ -71,10 +71,8 @@ def main():
              'requests', 'joblib', 'sklearn']
     if not args.geometry_only:
         names += ['torch', 'torchvision', 'transformers']
-    for name in names:
-        importlib.import_module(name)
-    import mediapipe as mp
-    if not hasattr(mp, 'solutions'):
+    modules = {name: importlib.import_module(name) for name in names}
+    if not hasattr(modules['mediapipe'], 'solutions'):
         raise ValueError('이 코드는 MediaPipe 0.10.21의 solutions API가 필요합니다. 고정된 requirements로 재설치하세요.')
     print('라이브러리 확인 완료.', flush=True)
     if args.contour_model:

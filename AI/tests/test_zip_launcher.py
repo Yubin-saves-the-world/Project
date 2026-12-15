@@ -43,6 +43,43 @@ class ZipLauncherTests(unittest.TestCase):
         self.assertIn('requests',loaded)
         dino.assert_not_called()
 
+    def test_coach_install_only_does_not_require_ollama(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            with patch.object(launch, 'ROOT', root), \
+                 patch('sys.argv', ['launch.py', '--coach', '--install-only', '--geometry-only']), \
+                 patch.object(launch.sys, 'version_info', (3, 12)), \
+                 patch.object(launch, 'dependency_digest', return_value='digest'), \
+                 patch.object(launch.subprocess, 'run') as run, \
+                 patch.object(launch.subprocess, 'Popen') as server:
+                self.assertEqual(launch.main(), 0)
+                self.assertTrue(any('check_environment.py' in arg for call in run.call_args_list for arg in call.args[0]))
+                self.assertFalse(any('check_coach.py' in arg for call in run.call_args_list for arg in call.args[0]))
+                server.assert_not_called()
+
+    def test_unready_coach_exits_before_starting_server(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            python = root / '.venv/bin/python'
+            python.parent.mkdir(parents=True)
+            python.touch()
+            runtime = root / '.runtime'
+            runtime.mkdir()
+            (runtime / 'dependencies.sha256').write_text('digest-geometry-only')
+            with patch.object(launch, 'ROOT', root), \
+                 patch('sys.argv', ['launch.py', '--coach', '--geometry-only', '--port', '18223']), \
+                 patch.object(launch.sys, 'version_info', (3, 12)), \
+                 patch.object(launch, 'dependency_digest', return_value='digest'), \
+                 patch.object(launch.socket, 'socket') as socket, \
+                 patch.object(launch.subprocess, 'run') as run, \
+                 patch.object(launch.subprocess, 'Popen') as server:
+                socket.return_value.__enter__.return_value.connect_ex.return_value = 1
+                run.return_value.returncode = 3
+                self.assertEqual(launch.main(), 3)
+                run.assert_called_once()
+                self.assertEqual(Path(run.call_args.args[0][1]).name, 'check_coach.py')
+                server.assert_not_called()
+
     def test_occupied_port_is_rejected_before_creating_environment(self):
         with patch('sys.argv', ['launch.py', '--no-browser']), patch.object(launch.sys, 'version_info', (3, 12)), \
              patch.object(launch.socket, 'socket') as socket, patch.object(launch.subprocess, 'run') as run:
