@@ -54,7 +54,7 @@ class OnboardingFrame extends StatelessWidget {
                         ),
                         onPressed: busy ? null : onBack,
                         icon: const AppIcon(
-                          Icons.chevron_left,
+                          Icons.arrow_back_rounded,
                           size: 20,
                           color: AppColors.muted,
                         ),

@@ -304,7 +304,8 @@ class _WorkoutRecordPageState extends State<WorkoutRecordPage>
                       onPressed: () => Navigator.pop(context),
                     )
                   else if (model.log != null)
-                    OutlinedButton(
+                    ReferenceOutlineButton(
+                      '운동 기록 삭제',
                       onPressed: model.canDelete
                           ? () async {
                               if (await confirm(
@@ -318,7 +319,6 @@ class _WorkoutRecordPageState extends State<WorkoutRecordPage>
                               }
                             }
                           : null,
-                      child: const Text('운동 기록 삭제'),
                     ),
                 ],
               ),

@@ -190,7 +190,7 @@ class _OnboardingAnalysisPageState extends State<OnboardingAnalysisPage> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  '글로 설명하기',
+                  '몸 상태 메모',
                   style: ReferenceStyle.text(20, 28, weight: FontWeight.w500),
                 ),
                 const SizedBox(height: 16),
@@ -276,7 +276,7 @@ class _OnboardingAnalysisPageState extends State<OnboardingAnalysisPage> {
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       Text(
-                        photo ? '사진으로 분석' : '글로 설명하기',
+                        photo ? '사진으로 분석' : '몸 상태 메모',
                         style: ReferenceStyle.text(
                           16,
                           24,
@@ -311,7 +311,7 @@ class _OnboardingAnalysisPageState extends State<OnboardingAnalysisPage> {
                               : '정면·측면 사진으로 좌우 균형까지 측정해요')
                         : (model.analysis.text.isNotEmpty
                               ? '몸 상태 입력됨 · 눌러서 수정하기'
-                              : '사진 없이 내 몸 상태를 직접 적어요'),
+                              : '측정 없이 적어 두면 인공지능 코치가 참고해요'),
                     style: ReferenceStyle.text(
                       12,
                       18,
@@ -337,13 +337,8 @@ class _OnboardingAnalysisPageState extends State<OnboardingAnalysisPage> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          '촬영 안내',
-          style: ReferenceStyle.text(
-            10,
-            15,
-            spacing: 1.3,
-            color: ReferenceStyle.muted,
-          ),
+          '촬영 가이드',
+          style: ReferenceStyle.text(14, 21, weight: FontWeight.w500),
         ),
         const SizedBox(height: 12),
         for (final text in [
@@ -375,7 +370,11 @@ class _OnboardingAnalysisPageState extends State<OnboardingAnalysisPage> {
   Widget build(BuildContext context) => ReferencePage(
     scrollFooter: true,
     backAsset: widget.showBack ? 'figma-655_782.svg' : null,
-    footer: ReferenceButton('분석 시작', onPressed: _finish, busy: model.busy),
+    footer: ReferenceButton(
+      model.analysis.method == AnalysisMethod.text ? '메모 저장' : '분석 시작',
+      onPressed: _finish,
+      busy: model.busy,
+    ),
     onBack: model.busy ? null : widget.onBack ?? model.back,
     builder: (context, width, height) => SizedBox(
       width: width,
@@ -425,7 +424,7 @@ class _OnboardingAnalysisPageState extends State<OnboardingAnalysisPage> {
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          '평소 자세, 불편한 부위, 개선하고 싶은 점을 적어 주세요.',
+                          '평소 자세, 불편한 부위, 개선하고 싶은 점을 적어 주세요. 메모로는 체형을 측정하지 않으며, 하루 분석 횟수에 포함돼요.',
                           style: ReferenceStyle.text(
                             12,
                             18,

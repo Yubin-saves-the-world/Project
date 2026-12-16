@@ -1,10 +1,13 @@
+import '../../../inbody/data/inbody_models.dart';
 import '../../../../ui/core/theme/app_spacing.dart';
 import '../../../../ui/core/widgets/action_controls.dart';
 import '../../../routines/presentation/pages/routine_detail_page.dart';
 import '../../../routines/presentation/pages/routine_week_page.dart';
 import 'package:flutter/material.dart';
+import '../../../../core/navigation/home_signal.dart';
 import '../../../../ui/core/widgets/design_reference_page.dart';
 import '../../../../ui/core/widgets/management_page.dart';
+import '../../../../ui/core/widgets/mascot.dart';
 import '../../data/models/body_analysis.dart';
 import '../analysis_dependencies.dart';
 import '../analysis_run_view_model.dart';
@@ -56,8 +59,8 @@ class _AnalysisRunPageState extends State<AnalysisRunPage>
   Future<void> _generate() async {
     final confirmed = await showAppConfirmation(
       context,
-      '맞춤 루틴을 만들까요?',
-      '이 분석으로 앞으로의 추천 루틴을 새로 만들어요. 기존 추천 중 예정된 루틴은 교체되며, 직접 만든 일정과 완료 기록은 유지돼요.',
+      _isMemo ? '기본 루틴을 만들까요?' : '맞춤 루틴을 만들까요?',
+      '${_isMemo ? '메모 내용은 반영하지 않고 신체정보와 인바디로 루틴을 새로 만들어요.' : '이 분석으로 앞으로의 추천 루틴을 새로 만들어요.'} 기존 추천 중 예정된 루틴은 교체되며, 직접 만든 일정과 완료 기록은 유지돼요.',
       action: '만들기',
     );
     if (confirmed == true && mounted) await model.generate();
@@ -74,6 +77,8 @@ class _AnalysisRunPageState extends State<AnalysisRunPage>
           vertical: AppSpacing.medium,
         ),
         children: [
+          KkanyangStrip(pool: _mascotPool(), height: 84),
+          const SizedBox(height: 16),
           if (model.phase == AnalysisRunPhase.done)
             ..._result()
           else
@@ -130,18 +135,34 @@ class _AnalysisRunPageState extends State<AnalysisRunPage>
       ),
     ),
   );
+  String _mascotPool() => switch (model.phase) {
+    AnalysisRunPhase.done => 'analysisResult',
+    AnalysisRunPhase.failed =>
+      'analysisFail',
+    AnalysisRunPhase.networkError => 'errNet',
+    AnalysisRunPhase.timedOut => 'loading',
+    _ => 'analysisRun',
+  };
+
+  bool get _isMemo => model.result?.source == 'text';
+
   List<Widget> _result() {
     final result = model.result!;
     return [
-      if (result.source == 'text')
+      if (_isMemo)
         AnalysisPanel(
           children: [
             Text(
-              '분석 결과',
+              '몸 상태 메모',
               style: ReferenceStyle.text(20, 28, weight: FontWeight.w500),
             ),
             const SizedBox(height: 12),
-            Text(result.textSummary ?? '분석 내용을 불러오지 못했어요.'),
+            Text(result.textSummary ?? '메모를 불러오지 못했어요.'),
+            const SizedBox(height: 12),
+            Text(
+              '직접 적은 내용이며 체형을 측정한 결과가 아니에요. 측정하려면 사진으로 분석해 주세요.',
+              style: ReferenceStyle.text(12, 18, color: ReferenceStyle.muted),
+            ),
           ],
         )
       else ...[
@@ -228,6 +249,32 @@ class _AnalysisRunPageState extends State<AnalysisRunPage>
           ],
         ),
       ],
+      if (result.inbody case final inbody?) ...[
+        const SizedBox(height: 16),
+        AnalysisPanel(
+          children: [
+            Text(
+              '인바디 (${inbody.dateLabel} 측정)',
+              style: ReferenceStyle.text(16, 24, weight: FontWeight.w500),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              [
+                '체중 ${inbodyNumber(inbody.weightKg)}kg',
+                if (inbody.skeletalMuscleKg != null) '골격근량 ${inbodyNumber(inbody.skeletalMuscleKg!)}kg',
+                if (inbody.bodyFatPercent != null) '체지방률 ${inbodyNumber(inbody.bodyFatPercent!)}%',
+                if (inbody.bmrKcal != null) '기초대사량 ${inbody.bmrKcal}kcal',
+              ].join(' · '),
+              style: ReferenceStyle.text(14, 21),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '분석일 기준 30일 안의 가장 최근 인바디예요. 맞춤 루틴과 식단 계산에도 반영돼요.',
+              style: ReferenceStyle.text(12, 18, color: ReferenceStyle.muted),
+            ),
+          ],
+        ),
+      ],
       if (result.comparison case final comparison?) ...[
         const SizedBox(height: 16),
         AnalysisPanel(
@@ -246,7 +293,7 @@ class _AnalysisRunPageState extends State<AnalysisRunPage>
       const SizedBox(height: AppSpacing.medium),
       if (model.routines == null)
         ReferenceButton(
-          '맞춤 루틴 만들기',
+          _isMemo ? '기본 루틴 만들기' : '맞춤 루틴 만들기',
           onPressed: _generate,
           busy: model.generating,
         ),
@@ -320,6 +367,8 @@ class _AnalysisRunPageState extends State<AnalysisRunPage>
               ],
             ),
           ),
+        const SizedBox(height: 24),
+        ReferenceButton('홈으로 가기', onPressed: requestHomeTab),
       ],
     ];
   }

@@ -22,6 +22,16 @@ import '../../data/profile_repository.dart';
 import '../../../routines/data/routine_refresh_repository.dart';
 import '../my_page_view_model.dart';
 import 'profile_edit_page.dart';
+import 'allergy_page.dart';
+import '../../../inbody/presentation/inbody_page.dart';
+import 'profile_history_page.dart';
+import '../../../../core/network/api_client.dart';
+import '../../../correction/presentation/correction_page.dart';
+import '../../../diet/presentation/diet_page.dart';
+import '../../../community/presentation/my_reports_page.dart';
+import '../../../marketplace/presentation/partner_page.dart';
+import '../../../workout/presentation/pages/workout_stats_page.dart';
+import '../../../notifications/presentation/notification_settings_page.dart';
 
 class MyPage extends StatefulWidget {
   const MyPage({
@@ -43,7 +53,9 @@ class MyPage extends StatefulWidget {
     this.onNicknameSave,
     this.avatarStore,
     this.avatarPicker,
+    this.api,
   });
+  final ApiClient? api;
   final Future<String> Function(String)? onNicknameSave;
   final ProfileAvatarStore? avatarStore;
   final ProfileAvatarPicker? avatarPicker;
@@ -246,17 +258,25 @@ class _MyPageState extends State<MyPage> {
     }
   }
 
+  void _open(Widget page) =>
+      Navigator.push(context, MaterialPageRoute<void>(builder: (_) => page));
+
   Widget _card(List<Widget> children) => Container(
     clipBehavior: Clip.antiAlias,
     decoration: BoxDecoration(
-      color: AppColors.surface,
+      color: AppColors.soft,
       borderRadius: BorderRadius.circular(20),
-      border: Border.all(color: AppColors.border),
     ),
     child: Column(
       children: [
         for (var i = 0; i < children.length; i++) ...[
-          if (i > 0) const Divider(height: 1, color: AppColors.border),
+          if (i > 0)
+            const Divider(
+              height: 1,
+              indent: 16,
+              endIndent: 16,
+              color: AppColors.border,
+            ),
           children[i],
         ],
       ],
@@ -406,14 +426,74 @@ class _MyPageState extends State<MyPage> {
                 p?.experienceLevel.label ?? '입력하기',
                 () => _edit(ProfileFormSection.experience),
               ),
+              if (widget.api != null)
+                _row(
+                  '신체정보 기록',
+                  '',
+                  () => _open(ProfileHistoryPage(api: widget.api!)),
+                  icon: Icons.history_rounded,
+                ),
             ]),
-            const SizedBox(height: AppSpacing.medium),
+            if (widget.api != null) ...[
+              const SizedBox(height: 24),
+              Text(
+                '건강 관리',
+                style: ReferenceStyle.text(13, 20, color: AppColors.muted),
+              ),
+              const SizedBox(height: 10),
+              _card([
+                _row(
+                  '인바디',
+                  '',
+                  () => _open(InbodyPage(api: widget.api!)),
+                  icon: Icons.monitor_weight_outlined,
+                ),
+                _row(
+                  '운동 통계',
+                  '',
+                  () => _open(WorkoutStatsPage(api: widget.api!)),
+                  icon: Icons.insights_outlined,
+                ),
+                _row(
+                  '자세 교정',
+                  '',
+                  () => _open(CorrectionPage(api: widget.api!)),
+                  icon: Icons.self_improvement_outlined,
+                ),
+                _row(
+                  '식단',
+                  '',
+                  () => _open(DietPage(api: widget.api!)),
+                  icon: Icons.restaurant_outlined,
+                ),
+                _row(
+                  '알레르기·못 먹는 음식',
+                  '',
+                  () => _open(AllergyPage(api: widget.api!)),
+                  icon: Icons.no_food_outlined,
+                ),
+                _row(
+                  '제휴 혜택',
+                  '',
+                  () => _open(PartnerPage(api: widget.api!)),
+                  icon: Icons.local_offer_outlined,
+                ),
+              ]),
+            ],
+            const SizedBox(height: 24),
             Text(
               '계정',
               style: ReferenceStyle.text(13, 20, color: AppColors.muted),
             ),
             const SizedBox(height: 10),
             _card([
+              if (widget.api != null)
+                _row(
+                  '알림 설정',
+                  '',
+                  () => _open(NotificationSettingsPage(api: widget.api!)),
+                  icon: Icons.notifications_none_rounded,
+                ),
               if (settings != null) ...[
                 _row(
                   '내 계정 정보',
@@ -445,6 +525,13 @@ class _MyPageState extends State<MyPage> {
                   ),
                   icon: Icons.privacy_tip_outlined,
                 ),
+                if (widget.api != null)
+                  _row(
+                    '내 신고 내역',
+                    '',
+                    () => _open(MyReportsPage(api: widget.api!)),
+                    icon: Icons.flag_circle_outlined,
+                  ),
                 _row(
                   '회원 탈퇴',
                   '',

@@ -1,0 +1,81 @@
+-- V4 · 보석 리워드와 코치 캐릭터
+-- 대상: MySQL 8.0 이상. 문자셋 utf8mb4, 시간은 모두 KST.
+
+-- 코치 캐릭터 목록
+CREATE TABLE `characters` (
+  `character_id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '캐릭터 ID',
+  `code` VARCHAR(20) NOT NULL COMMENT '고정 코드',
+  `name` VARCHAR(30) NOT NULL COMMENT '이름',
+  `school` VARCHAR(10) NOT NULL COMMENT '학파',
+  `tone_desc` VARCHAR(100) NOT NULL COMMENT '말투 설명',
+  `is_active` TINYINT(1) NOT NULL DEFAULT 1 COMMENT '선택 가능',
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '등록 시각',
+  PRIMARY KEY (`character_id`),
+  UNIQUE KEY `uq_character_code` (`code`),
+  CONSTRAINT `ck_characters_school` CHECK (`school` IN ('power', 'trick'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='코치 캐릭터';
+
+INSERT INTO `characters` (`code`, `name`, `school`, `tone_desc`) VALUES
+  ('kangkeun', '캥근', 'power', '근력 학파 수석 코치. 건방지고 단호한 짧은 반말'),
+  ('daram', '다람이', 'trick', '요령 학파 코치. 능글맞고 약 올리는 가벼운 말투');
+
+-- 내가 고른 코치와 말투 강도
+CREATE TABLE `user_character_settings` (
+  `user_id` BIGINT NOT NULL COMMENT '회원',
+  `character_id` BIGINT NOT NULL COMMENT '선택한 캐릭터',
+  `intensity` VARCHAR(10) NOT NULL DEFAULT 'mild' COMMENT '말투 강도',
+  `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '변경 시각',
+  PRIMARY KEY (`user_id`),
+  CONSTRAINT `fk_user_character_settings_user_id` FOREIGN KEY (`user_id`) REFERENCES `users` (`user_id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_user_character_settings_character_id` FOREIGN KEY (`character_id`) REFERENCES `characters` (`character_id`),
+  CONSTRAINT `ck_user_character_settings_intensity` CHECK (`intensity` IN ('mild', 'normal', 'spicy'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='코치 선택';
+
+-- 보석 지갑
+CREATE TABLE `user_wallets` (
+  `user_id` BIGINT NOT NULL COMMENT '회원',
+  `balance` INT NOT NULL DEFAULT 0 COMMENT '보석 잔액',
+  `freeze_count` TINYINT NOT NULL DEFAULT 0 COMMENT '연속일수 보호권 보유 수',
+  `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '변경 시각',
+  PRIMARY KEY (`user_id`),
+  CONSTRAINT `fk_user_wallets_user_id` FOREIGN KEY (`user_id`) REFERENCES `users` (`user_id`) ON DELETE CASCADE,
+  CONSTRAINT `ck_user_wallets_balance` CHECK (`balance` >= 0),
+  CONSTRAINT `ck_user_wallets_freeze` CHECK (`freeze_count` BETWEEN 0 AND 2)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='보석 지갑';
+
+-- 보석 입출금 이력
+CREATE TABLE `gem_ledger` (
+  `ledger_id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '이력 ID',
+  `user_id` BIGINT NOT NULL COMMENT '회원',
+  `delta` INT NOT NULL COMMENT '증감. 적립은 양수, 사용과 회수는 음수',
+  `balance_after` INT NOT NULL COMMENT '반영 후 잔액',
+  `reason` VARCHAR(20) NOT NULL COMMENT '사유',
+  `dedupe_key` VARCHAR(80) NOT NULL COMMENT '같은 사건의 중복 처리를 막는 키. 예: set:123, routine:45, day:2026-11-24',
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '기록 시각',
+  PRIMARY KEY (`ledger_id`),
+  UNIQUE KEY `uq_gem_ledger_dedupe` (`user_id`, `reason`, `dedupe_key`),
+  KEY `idx_gem_ledger_user_time` (`user_id`, `created_at`),
+  CONSTRAINT `fk_gem_ledger_user_id` FOREIGN KEY (`user_id`) REFERENCES `users` (`user_id`) ON DELETE CASCADE,
+  CONSTRAINT `ck_gem_ledger_delta` CHECK (`delta` <> 0),
+  CONSTRAINT `ck_gem_ledger_balance` CHECK (`balance_after` >= 0),
+  CONSTRAINT `ck_gem_ledger_reason` CHECK (`reason` IN (
+    'set_complete', 'routine_complete', 'first_analysis', 'reanalysis',
+    'streak_milestone', 'weekly_mission', 'shop_coupon', 'shop_freeze', 'revoke'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='보석 입출금 이력';
+
+-- 연속일수 보호권 사용 기록
+CREATE TABLE `streak_freeze_uses` (
+  `freeze_use_id` BIGINT NOT NULL AUTO_INCREMENT COMMENT 'ID',
+  `user_id` BIGINT NOT NULL COMMENT '회원',
+  `covered_date` DATE NOT NULL COMMENT '보호권으로 메운 날짜',
+  `used_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '사용 시각',
+  PRIMARY KEY (`freeze_use_id`),
+  UNIQUE KEY `uq_streak_freeze_day` (`user_id`, `covered_date`),
+  CONSTRAINT `fk_streak_freeze_uses_user_id` FOREIGN KEY (`user_id`) REFERENCES `users` (`user_id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='연속일수 보호권 사용';
+
+-- 할인권에 보석 가격과 시연용 표시 추가
+ALTER TABLE `coupons`
+  ADD COLUMN `gem_cost` INT NOT NULL DEFAULT 0 COMMENT '교환에 필요한 보석',
+  ADD COLUMN `is_demo` TINYINT(1) NOT NULL DEFAULT 1 COMMENT '1이면 시연용 가상 쿠폰. 화면에 시연용 표시',
+  ADD CONSTRAINT `ck_coupons_gem_cost` CHECK (`gem_cost` >= 0);

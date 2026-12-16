@@ -1,33 +1,49 @@
-import '../../../../ui/core/widgets/action_controls.dart';
 import 'package:flutter/material.dart';
 import '../../../../ui/core/widgets/design_reference_page.dart';
-
-void showAuthComingSoon(BuildContext context, String name) {
-  FocusScope.of(context).unfocus();
-  showDialog<void>(
-    context: context,
-    builder: (context) => AlertDialog(
-      scrollable: true,
-      title: Text(name),
-      content: const Text('로그인을 완료하지 못했어요. 잠시 후 다시 시도해 주세요.'),
-      actions: [AppActionButton('확인', onPressed: () => Navigator.pop(context))],
-    ),
-  );
-}
+import '../../data/oauth_service.dart';
 
 class AuthSocialButtons extends StatelessWidget {
   const AuthSocialButtons({
     super.key,
     this.enabled = true,
     this.signup = false,
+    this.onGoogle,
+    this.onKakao,
   });
   final bool enabled, signup;
+  final Future<void> Function(String idToken)? onGoogle;
+  final Future<void> Function(String accessToken)? onKakao;
+
+  Future<void> _handle(
+    BuildContext context,
+    Future<OAuthResult> Function() signIn,
+    Future<void> Function(String token)? onToken,
+  ) async {
+    FocusScope.of(context).unfocus();
+    final result = await signIn();
+    if (!context.mounted) return;
+    final token = result.token;
+    if (token != null) {
+      await onToken?.call(token);
+    } else if (result.error != null) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(result.error!)));
+    }
+  }
+
+  Future<void> _handleGoogle(BuildContext context) =>
+      _handle(context, OAuthService.signInWithGoogle, onGoogle);
+
+  Future<void> _handleKakao(BuildContext context) =>
+      _handle(context, OAuthService.signInWithKakao, onKakao);
+
   Widget _button(BuildContext context, bool google) => SizedBox(
     height: 52,
     width: double.infinity,
     child: OutlinedButton(
       onPressed: enabled
-          ? () => showAuthComingSoon(context, google ? '구글 로그인' : '카카오 로그인')
+          ? () => google ? _handleGoogle(context) : _handleKakao(context)
           : null,
       style: OutlinedButton.styleFrom(
         padding: EdgeInsets.zero,

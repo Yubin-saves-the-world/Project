@@ -44,6 +44,13 @@ dependencies:
   flutter_svg: ^2.3.0
   http: ^1.2.2
   url_launcher: ^6.3.3
+  google_sign_in: ^6.2.2
+  kakao_flutter_sdk_user: ^1.9.8
+  video_player: ^2.14.1
+  video_player_avfoundation: 2.11.0
+  flutter_local_notifications: ^23.0.4
+  timezone: ^0.11.2
+  flutter_timezone: ^5.1.1
 
 dev_dependencies:
   flutter_test:
@@ -70,6 +77,10 @@ flutter:
   uses-material-design: true
   assets:
     - assets/branding/
+    - assets/mascot/
+    - assets/items/
+    - assets/videos/
+    - assets/sounds/
     - assets/icons/home.svg
     - assets/icons/bell.svg
     - assets/icons/profile.svg

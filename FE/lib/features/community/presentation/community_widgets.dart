@@ -1,4 +1,4 @@
-import '../../../ui/core/widgets/action_controls.dart';
+import '../../../ui/core/widgets/dialog_actions.dart';
 import '../../../ui/core/theme/app_colors.dart';
 import '../../../ui/core/widgets/app_icon.dart';
 import '../../../ui/core/widgets/edit_icon.dart';
@@ -193,13 +193,20 @@ Future<bool> communityConfirm(
         title: communityText(title, size: 18, medium: true),
         content: communityText(body, color: ReferenceStyle.muted),
         actions: [
-          AppDialogActions(
-            actionLabel: action,
-            cancelKey: const Key('community-confirm-cancel'),
-            actionKey: const Key('community-confirm-action'),
-            onCancel: () => Navigator.pop(context, false),
-            onAction: () => Navigator.pop(context, true),
-          ),
+          DialogActions([
+            DialogChoice(
+              key: const Key('community-confirm-cancel'),
+              child: const Text('취소'),
+              onPressed: () => Navigator.pop(context, false),
+            ),
+            DialogChoice(
+              key: const Key('community-confirm-action'),
+              child: Text(action),
+              onPressed: () => Navigator.pop(context, true),
+              primary: true,
+              danger: ['차단', '버리기'].contains(action),
+            ),
+          ]),
         ],
       ),
     ) ??
