@@ -1,3 +1,5 @@
+import '../../../../ui/core/theme/app_spacing.dart';
+import '../../../../ui/core/widgets/action_controls.dart';
 import '../../../workout/presentation/pages/workout_page.dart';
 import '../../../exercises/presentation/pages/exercise_list_page.dart';
 import 'package:flutter/material.dart';
@@ -13,13 +15,12 @@ class ServerRecommendationCard extends StatelessWidget {
     super.key,
     required this.model,
     required this.onEdit,
-    required this.onChoose,
     required this.onAnalysis,
     this.band = true,
   });
   final bool band;
   final HomeServerViewModel model;
-  final VoidCallback onEdit, onChoose;
+  final VoidCallback onEdit;
   final VoidCallback? onAnalysis;
   @override
   Widget build(BuildContext context) {
@@ -278,50 +279,57 @@ class ServerHomeRecordCard extends StatelessWidget {
           model.active.isNotEmpty) ...[
         const SizedBox(height: 12),
         for (final active in model.active)
-          TextButton(
-            onPressed: model.dependencies.workouts != null
-                ? () async {
-                    await Navigator.push(
-                      context,
-                      MaterialPageRoute<void>(
-                        builder: (_) => WorkoutPage(
-                          dependencies: model.dependencies.workouts!,
-                          logId: active.id,
+          Padding(
+            padding: EdgeInsets.only(
+              bottom: active == model.active.last ? 0 : AppSpacing.small,
+            ),
+            child: AppActionRow(
+              active.name,
+              key: ValueKey('home-resume-${active.id}'),
+              icon: Icons.play_circle_outline_rounded,
+              subtitle:
+                  '${model.dependencies.workouts == null ? '진행 중' : '이어하기'} · ${active.sets}세트 · ${active.volume.toStringAsFixed(0)}kg',
+              onPressed: model.dependencies.workouts != null
+                  ? () async {
+                      await Navigator.push(
+                        context,
+                        MaterialPageRoute<void>(
+                          builder: (_) => WorkoutPage(
+                            dependencies: model.dependencies.workouts!,
+                            logId: active.id,
+                          ),
                         ),
-                      ),
-                    );
-                    if (context.mounted) await model.refresh();
-                  }
-                : () => showModalBottomSheet<void>(
-                    context: context,
-                    showDragHandle: true,
-                    builder: (context) => SafeArea(
-                      child: Padding(
-                        padding: const EdgeInsets.all(24),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Text(
-                              active.name,
-                              style: ReferenceStyle.text(
-                                20,
-                                28,
-                                weight: FontWeight.w500,
+                      );
+                      if (context.mounted) await model.refresh();
+                    }
+                  : () => showModalBottomSheet<void>(
+                      context: context,
+                      showDragHandle: true,
+                      builder: (context) => SafeArea(
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Text(
+                                active.name,
+                                style: ReferenceStyle.text(
+                                  20,
+                                  28,
+                                  weight: FontWeight.w500,
+                                ),
                               ),
-                            ),
-                            const SizedBox(height: 12),
-                            Text(
-                              '${active.sets}세트 완료 · 총 볼륨 ${active.volume.toStringAsFixed(0)}kg',
-                            ),
-                            const Text('진행 중인 운동이에요.'),
-                          ],
+                              const SizedBox(height: 12),
+                              Text(
+                                '${active.sets}세트 완료 · 총 볼륨 ${active.volume.toStringAsFixed(0)}kg',
+                              ),
+                              const Text('진행 중인 운동이에요.'),
+                            ],
+                          ),
                         ),
                       ),
                     ),
-                  ),
-            child: Text(
-              '${model.dependencies.workouts == null ? '진행 중' : '이어하기'} · ${active.name}',
             ),
           ),
       ],

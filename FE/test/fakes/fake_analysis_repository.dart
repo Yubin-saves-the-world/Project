@@ -11,7 +11,6 @@ class FakeAnalysisRepository implements AnalysisRepository {
   AnalysisGoal? currentGoal;
   List<AnalysisSummary> records = [];
   @override
-  @override
   Future<AnalysisTicket> startText({
     required String text,
     int? goalId,
@@ -21,6 +20,7 @@ class FakeAnalysisRepository implements AnalysisRepository {
     return const AnalysisTicket(31);
   }
 
+  @override
   Future<AnalysisTicket> start({
     required int photoId,
     int? sidePhotoId,

@@ -89,7 +89,13 @@ class AnalysisInputViewModel extends ChangeNotifier
   }
 
   @override
-  void setText(String value) {}
+  void setText(String value) {
+    if (busy) return;
+    analysis = analysis.copyWith(text: value);
+    error = null;
+    _notify();
+  }
+
   @override
   void back() {}
   @override
@@ -195,19 +201,21 @@ class AnalysisInputViewModel extends ChangeNotifier
   Future<bool> finish({required bool prepareAnalysis}) async {
     if (busy) return false;
     if (pendingId != null) return true;
-    final isText = analysis.method == AnalysisMethod.text;
-    if (!isText && analysis.front == null) {
+    final textMode = analysis.method == AnalysisMethod.text;
+    if (textMode &&
+        (analysis.text.trim().isEmpty ||
+            analysis.text.trim().runes.length > 500)) {
+      error = '몸 상태를 1~500자로 입력해 주세요.';
+      _notify();
+      return false;
+    }
+    if (!textMode && analysis.front == null) {
       error = '정면 사진을 추가해 주세요.';
       _notify();
       return false;
     }
-    if (isText && analysis.text.trim().isEmpty) {
-      error = '체형을 설명하는 글을 입력해 주세요.';
-      _notify();
-      return false;
-    }
     if (dependencies.localPreview) {
-      error = '로컬 미리보기에서는 실제 체형 분석을 제공하지 않아요. 서버 연결 후 이용해 주세요.';
+      error = '분석을 시작할 수 없어요. 잠시 후 다시 시도해 주세요.';
       _notify();
       return false;
     }
@@ -222,7 +230,7 @@ class AnalysisInputViewModel extends ChangeNotifier
     _notify();
     try {
       dependencies.ensureCanAnalyze?.call();
-      if (selectedGoal != null && dependencies.goals != null) {
+      if (!textMode && selectedGoal != null && dependencies.goals != null) {
         final currentGoal = await dependencies.goals!.repository.load();
         if (currentGoal?.status != AnalysisStatus.done ||
             currentGoal?.id != selectedGoal?.id) {
@@ -233,7 +241,7 @@ class AnalysisInputViewModel extends ChangeNotifier
         selectedGoal = currentGoal!.comparison;
       }
       final AnalysisTicket ticket;
-      if (isText) {
+      if (textMode) {
         ticket = await dependencies.repository.startText(
           text: analysis.text.trim(),
           goalId: selectedGoal?.id,
@@ -250,6 +258,7 @@ class AnalysisInputViewModel extends ChangeNotifier
           goalId: selectedGoal?.id,
         );
       }
+      if (_disposed) return false;
       pendingId = ticket.id;
       try {
         await dependencies.pending.write(ticket.id);

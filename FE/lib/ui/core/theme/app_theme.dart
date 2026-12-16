@@ -91,6 +91,7 @@ abstract final class AppTheme {
         foregroundColor: AppColors.primary,
         textStyle: ReferenceStyle.text(14, 21, weight: FontWeight.w500),
         minimumSize: const Size(44, 44),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
     ),
     filledButtonTheme: FilledButtonThemeData(

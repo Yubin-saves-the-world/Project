@@ -158,11 +158,6 @@ class _AnalysisEntryPageState extends State<AnalysisEntryPage> {
         notice: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (widget.dependencies!.localPreview)
-              Text(
-                '로컬 미리보기에서는 실제 체형 분석을 제공하지 않아요. 서버 연결 후 이용해 주세요.',
-                style: ReferenceStyle.text(12, 18, color: ReferenceStyle.muted),
-              ),
             if (model.usage case final usage?)
               Text(
                 '오늘 남은 분석 ${usage.remaining}/${usage.limit}회',

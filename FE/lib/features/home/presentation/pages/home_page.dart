@@ -1,4 +1,6 @@
 import '../../../../ui/core/widgets/dialog_actions.dart';
+import '../../../../ui/core/theme/app_spacing.dart';
+import '../../../../ui/core/widgets/action_controls.dart';
 import '../../../workout/presentation/pages/workout_page.dart';
 import '../../../../ui/core/widgets/app_icon.dart';
 import '../../../../ui/core/widgets/mascot.dart';
@@ -15,6 +17,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import '../../../auth/data/models/onboarding_progress.dart';
 import '../../../../ui/core/widgets/design_reference_page.dart';
 import '../../data/home_preview_repository.dart';
+import '../../data/recommendation_demo.dart';
 import '../home_view_model.dart';
 import 'workout_calendar_page.dart';
 import 'weekly_routine_editor.dart';
@@ -134,28 +137,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (mounted) await server?.refresh();
   }
 
-  Future<void> _chooseRecommended() async {
-    final data = server;
-    if (data == null || !data.canChoose) return;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        scrollable: true,
-        title: const Text('추천 루틴으로 교체할까요?'),
-        content: const Text(
-          '선택한 날짜에는 추천 루틴을 사용해요. 다른 날짜와 반복 일정, 완료한 기록은 유지돼요.',
-        ),
-        actions: [
-          DialogActions([
-              DialogChoice(child: const Text('내 운동 유지'), onPressed: () => Navigator.pop(context, false)),
-              DialogChoice(child: const Text('추천 루틴으로 교체'), onPressed: () => Navigator.pop(context, true), primary: true),
-          ]),
-        ],
-      ),
-    );
-    if (confirmed == true && mounted) await data.chooseRecommended();
-  }
-
   Future<void> _releaseRest() async {
     if (server != null && await server!.restoreRestDay()) return;
     if (mounted) await _editSchedule();
@@ -171,19 +152,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     color: color,
     weight: bold ? FontWeight.w500 : FontWeight.w400,
   );
-  void _info(String title, String body) => showDialog<void>(
-    context: context,
-    builder: (context) => AlertDialog(
-      scrollable: true,
-      title: Text(title),
-      content: Text(body),
-      actions: [
-        DialogActions([
-            DialogChoice(child: const Text('확인'), onPressed: () => Navigator.pop(context), primary: true),
-        ]),
-      ],
-    ),
-  );
+  void _info(String title, String body) => showAppNotice(context, title, body);
   Future<void> _editSchedule() async {
     if (!model.canWrite || server?.busy == true) return;
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
@@ -191,6 +160,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       MaterialPageRoute(
         builder: (_) => WeeklyRoutineEditor(
           model: model,
+          server: server,
+          demoRecommendation:
+              RecommendationDemo.enabled && server?.recommendation == null
+              ? RecommendationDemo.forDate(model.selectedDate)
+              : null,
           date: model.selectedDate,
           onOpenExercises: widget.onOpenExercises,
         ),
@@ -226,7 +200,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       builder: (context) => SafeArea(
         child: SingleChildScrollView(
           child: Padding(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.page,
+              vertical: AppSpacing.medium,
+            ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -267,7 +244,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final dependencies = widget.server;
     final resolver = server?.manualExercises;
     if (resolver == null || dependencies?.workouts == null) {
-      _info('운동을 시작할 수 없어요', '서버 운동 연결을 확인한 뒤 다시 시도해 주세요.');
+      _info('운동을 시작할 수 없어요', '잠시 후 다시 시도해 주세요.');
       return;
     }
     setState(() => _openingManual = true);
@@ -293,7 +270,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           '운동을 시작할 수 없어요',
           e is StateError
               ? e.message.toString()
-              : '서버 운동 정보를 확인하지 못했어요. 다시 시도해 주세요.',
+              : '운동 정보를 확인하지 못했어요. 다시 시도해 주세요.',
         );
       }
     } finally {
@@ -358,7 +335,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 if (server != null)
                   const Padding(
                     padding: EdgeInsets.all(16),
-                    child: Text('이 운동 기록은 현재 기기에 저장돼요.'),
+                    child: SizedBox.shrink(),
                   ),
                 Flexible(
                   child: _WorkoutPreviewForm(model: model, exercise: exercise),
@@ -580,7 +557,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                           ? ServerRecommendationCard(
                               model: server!,
                               onEdit: _editSchedule,
-                              onChoose: _chooseRecommended,
                               onAnalysis: widget.onOpenAnalysis,
                               band: false,
                             )
@@ -591,19 +567,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          if (server != null &&
-                              !server!.usesRecommended &&
-                              model.selectedRoutine != null &&
-                              server!.recommendation != null)
-                            Align(
-                              alignment: Alignment.centerRight,
-                              child: TextButton(
-                                onPressed: server!.canChoose
-                                    ? _chooseRecommended
-                                    : null,
-                                child: const Text('추천 루틴으로 교체'),
-                              ),
-                            ),
                           if (server?.warning != null) ...[
                             Text(
                               server!.warning!,
@@ -1195,7 +1158,10 @@ class _WorkoutPreviewFormState extends State<_WorkoutPreviewForm> {
     builder: (context, _) => widget.model.active == null
         ? SafeArea(
             child: Padding(
-              padding: const EdgeInsets.all(24),
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.page,
+                vertical: AppSpacing.medium,
+              ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -1304,12 +1270,14 @@ class _WorkoutPreviewFormState extends State<_WorkoutPreviewForm> {
                                       '현재 진행 중인 기록만 취소합니다. 이미 완료한 운동 기록은 유지됩니다.',
                                     ),
                                     actions: [
-                                      DialogActions([
-                                          DialogChoice(child: const Text('계속 운동하기'), onPressed: () =>
-                                            Navigator.pop(context, false)),
-                                          DialogChoice(child: const Text('운동 취소'), onPressed: () =>
-                                            Navigator.pop(context, true), primary: true),
-                                      ]),
+                                      AppDialogActions(
+                                        cancelLabel: '계속 운동하기',
+                                        actionLabel: '운동 취소',
+                                        onCancel: () =>
+                                            Navigator.pop(context, false),
+                                        onAction: () =>
+                                            Navigator.pop(context, true),
+                                      ),
                                     ],
                                   ),
                                 );

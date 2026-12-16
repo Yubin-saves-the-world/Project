@@ -1,27 +1,6 @@
-import '../../../../ui/core/widgets/dialog_actions.dart';
 import 'package:flutter/material.dart';
 import '../../../../ui/core/widgets/design_reference_page.dart';
 import '../../data/oauth_service.dart';
-
-void showAuthComingSoon(BuildContext context, String name) {
-  FocusScope.of(context).unfocus();
-  showDialog<void>(
-    context: context,
-    builder: (context) => AlertDialog(
-      scrollable: true,
-      title: Text('$name 준비 중'),
-      actions: [
-        DialogActions([
-          DialogChoice(
-            child: const Text('확인'),
-            onPressed: () => Navigator.pop(context),
-            primary: true,
-          ),
-        ]),
-      ],
-    ),
-  );
-}
 
 class AuthSocialButtons extends StatelessWidget {
   const AuthSocialButtons({

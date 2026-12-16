@@ -333,7 +333,7 @@ Future<String?> showCommunityMenu(
                           child: Center(
                             child: option.icon == null
                                 ? const EditIcon(
-                                    size: 16,
+                                    size: 20,
                                     color: ReferenceStyle.muted,
                                   )
                                 : AppIcon(

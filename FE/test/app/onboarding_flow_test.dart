@@ -63,7 +63,7 @@ void main() {
     await tester.tap(find.text('인증번호 받기'));
     await tester.pumpAndSettle();
     expect(find.text('인증번호를 보냈어요'), findsOneWidget);
-    await tester.tap(find.text('확인'));
+    await tester.tap(find.text('확인').last);
     await tester.pumpAndSettle();
     await enter(tester, 'signup-password', 'password123');
     await enter(tester, 'signup-code', '123456');
@@ -113,19 +113,19 @@ void main() {
     expect(find.text('글 분석 준비 중'), findsNothing);
     await tester.tap(find.text('글로 설명하기'));
     await tester.pumpAndSettle();
-    expect(find.text('글 분석 준비 중'), findsOneWidget);
-    expect(find.byKey(const Key('analysis-text')), findsNothing);
-    await tester.tap(find.text('확인'));
+    expect(find.text('글 분석 준비 중'), findsNothing);
+    expect(find.byKey(const Key('analysis-text')), findsOneWidget);
+    await tester.tap(find.text('확인').last);
     await tester.pumpAndSettle();
     expect(find.text('분석 기록'), findsNothing);
     expect(find.text('다음에 하기').hitTestable(), findsOneWidget);
     expect(find.text('목표 체형'), findsOneWidget);
-    expect(find.textContaining('로컬 미리보기에서는 실제 체형 분석'), findsOneWidget);
+    expect(find.textContaining('로컬 미리보기에서는 실제 체형 분석'), findsNothing);
     await tester.ensureVisible(find.text('분석 시작'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('분석 시작'));
     await tester.pumpAndSettle();
-    expect(find.text('정면 사진을 추가해 주세요.'), findsOneWidget);
+    expect(find.text('몸 상태를 1~500자로 입력해 주세요.'), findsOneWidget);
     expect(repository.progress.completed, isFalse);
     await tester.ensureVisible(find.text('다음에 하기'));
     await tester.pumpAndSettle();
@@ -138,7 +138,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('분석 기록'), findsOneWidget);
     expect(find.text('목표 체형'), findsOneWidget);
-    expect(find.textContaining('로컬 미리보기에서는 실제 체형 분석'), findsOneWidget);
+    expect(find.textContaining('로컬 미리보기에서는 실제 체형 분석'), findsNothing);
     expect(find.text('다음에 하기'), findsNothing);
   });
 
@@ -350,10 +350,8 @@ void main() {
     await tester.ensureVisible(find.text('구글로 계속하기'));
     await tester.tap(find.text('구글로 계속하기'));
     await tester.pumpAndSettle();
-    expect(find.text('구글 로그인 준비 중'), findsOneWidget);
+    expect(find.byType(SnackBar), findsOneWidget);
     expect(repository.loginCalls, 0);
-    await tester.tap(find.text('확인'));
-    await tester.pumpAndSettle();
     await tester.pumpWidget(const SizedBox());
     await tester.pumpWidget(
       VitalityApp(
@@ -434,7 +432,7 @@ void main() {
             await enter(tester, 'signup-email', 'yubin@example.com');
             await tester.tap(find.text('인증번호 받기'));
             await tester.pumpAndSettle();
-            await tester.tap(find.text('확인'));
+            await tester.tap(find.text('확인').last);
             await tester.pumpAndSettle();
             await enter(tester, 'signup-code', '123456');
             await tester.tap(find.byKey(const Key('signup-code-confirm')));

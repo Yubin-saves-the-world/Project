@@ -18,18 +18,10 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Body, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse, Response
 import requests
+from coach import ChatRequest, CoachFailure, Measurements
+from bridge.common import BridgeError, now, page_bounds, valid_id
 
 log = logging.getLogger(__name__)
-
-
-class BridgeError(Exception):
-    def __init__(self, code, message, status=400):
-        self.code, self.message, self.status = code, message, status
-        super().__init__(message)
-
-
-def now():
-    return datetime.now(timezone.utc).isoformat()
 
 
 class FlutterBridge:
@@ -57,6 +49,10 @@ class FlutterBridge:
         self.engine, self.normalize = engine, normalize
         self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix='movid-ai')
         self.capacity = threading.BoundedSemaphore(1)
+        self.active_lock = threading.Lock()
+        self.active_files = {}
+        self.coach = None
+        self.chat_lock = threading.Lock()
         with self.db() as db:
             db.executescript('''
                 PRAGMA journal_mode=WAL;
@@ -71,6 +67,12 @@ class FlutterBridge:
                   created_at TEXT NOT NULL, completed_at TEXT);
                 CREATE UNIQUE INDEX IF NOT EXISTS one_pending_per_user
                   ON analyses(uid) WHERE status='pending';
+                CREATE INDEX IF NOT EXISTS analyses_owner ON analyses(uid,id);
+                CREATE TABLE IF NOT EXISTS coach_messages (
+                  id INTEGER PRIMARY KEY AUTOINCREMENT, uid INTEGER NOT NULL,
+                  role TEXT NOT NULL, content TEXT NOT NULL, created_at TEXT NOT NULL,
+                  model TEXT, source TEXT NOT NULL);
+                CREATE INDEX IF NOT EXISTS coach_messages_owner ON coach_messages(uid,id);
             ''')
             db.execute("UPDATE analyses SET status='failed', error_code='AI_FAILED', error_message=?, completed_at=? WHERE status='pending'",
                        ('서버가 재시작되어 분석이 중단됐어요. 다시 시도해 주세요.', now()))
@@ -88,6 +90,14 @@ class FlutterBridge:
     def close(self):
         self.executor.shutdown(wait=True)
 
+    def photo_is_active(self, filename):
+        with self.active_lock:
+            return any(filename in files for files in self.active_files.values())
+
+    def release_files(self, analysis_id):
+        with self.active_lock:
+            self.active_files.pop(analysis_id, None)
+
     def backend_request(self, method, path, authorization=None, body=None, query=None):
         headers = {'Accept': 'application/json'}
         if authorization:
@@ -100,32 +110,136 @@ class FlutterBridge:
         except requests.RequestException as exc:
             raise BridgeError('AUTH_SERVER_UNAVAILABLE', '로그인 서버에 연결하지 못했어요.', 503) from exc
 
-    def user(self, request, ai=False):
+    def user(self, request, ai=False, *, cleanup=False):
         authorization = request.headers.get('authorization', '')
         if not authorization.startswith('Bearer '):
             raise BridgeError('UNAUTHORIZED', '로그인이 필요해요.', 401)
         response = self.backend_request('GET', '/api/users/me', authorization)
-        if response.status_code != 200:
+        if response.status_code in (401, 403):
             raise BridgeError('UNAUTHORIZED', '로그인 정보를 확인해 주세요.', 401)
+        if response.status_code != 200:
+            raise BridgeError('AUTH_SERVER_UNAVAILABLE', '로그인 서버가 응답하지 못했어요. 잠시 후 다시 시도하세요.', 503)
         try:
             user = response.json()
             if not isinstance(user, dict):
                 raise ValueError('Invalid user response')
         except (ValueError, TypeError) as exc:
             raise BridgeError('AUTH_SERVER_UNAVAILABLE', '사용자 응답을 확인하지 못했어요.', 503) from exc
+        if not valid_id(user.get('user_id')):
+            raise BridgeError('AUTH_SERVER_UNAVAILABLE', '사용자 응답을 확인하지 못했어요.', 503)
+        # Revoking processing consent must not prevent deleting one's own data.
+        if cleanup:
+            return user
         if user.get('onboarding_completed') is not True:
             raise BridgeError('ONBOARDING_REQUIRED', '신체 정보를 먼저 입력해 주세요.', 403)
         if user.get('body_photo_agreed') is not True or (ai and user.get('ai_processing_agreed') is not True):
             raise BridgeError('CONSENT_REQUIRED', '사진·AI 처리 동의가 필요해요.', 403)
-        if type(user.get('user_id')) is not int or user['user_id'] <= 0:
-            raise BridgeError('AUTH_SERVER_UNAVAILABLE', '사용자 응답을 확인하지 못했어요.', 503)
         return user
 
     def owned_photo(self, db, uid, photo_id):
+        if not valid_id(photo_id):
+            raise BridgeError('NOT_FOUND', '사진을 찾을 수 없어요.', 404)
         photo = db.execute('SELECT * FROM photos WHERE id=? AND uid=? AND deleted_at IS NULL', (photo_id, uid)).fetchone()
         if photo is None:
             raise BridgeError('NOT_FOUND', '사진을 찾을 수 없어요.', 404)
         return photo
+
+    @staticmethod
+    def chat_view(row):
+        return {'message_id':row['id'],'role':row['role'],'content':row['content'],
+                'created_at':row['created_at'],'model':row['model'],'response_source':row['source']}
+
+    def chat_history(self, uid):
+        with self.db() as db:
+            rows=db.execute('SELECT * FROM coach_messages WHERE uid=? ORDER BY id DESC LIMIT 20',(uid,)).fetchall()
+        return [self.chat_view(row) for row in reversed(rows)]
+
+    def coach_measurements(self, uid, analysis_id):
+        if analysis_id is None:
+            return None
+        if not valid_id(analysis_id):
+            raise BridgeError('VALIDATION_FAILED', '분석 번호는 양의 정수여야 합니다.', 422)
+        with self.db() as db:
+            row = db.execute('SELECT status,payload FROM analyses WHERE id=? AND uid=?', (analysis_id, uid)).fetchone()
+        if row is None:
+            raise BridgeError('NOT_FOUND', '분석을 찾을 수 없어요.', 404)
+        if row['status'] != 'done':
+            raise BridgeError('ANALYSIS_NOT_READY', '완료된 분석만 코치에 참고할 수 있어요.', 409)
+        try:
+            payload = json.loads(row['payload'])
+            measures = payload['measures']
+            selected = {key: measures.get(key) for key in Measurements.model_fields}
+            validated = Measurements.model_validate(selected)
+            if all(value is None for value in validated.model_dump().values()):
+                raise ValueError('No available measurements')
+            return validated.model_dump()
+        except (ValueError, TypeError, KeyError, AttributeError) as exc:
+            raise BridgeError('MEASUREMENTS_UNAVAILABLE', '참고할 측정값이 없습니다. 다른 분석을 선택하세요.', 422) from exc
+
+    def chat_send(self, uid, content, profile=None, analysis_id=None):
+        if not isinstance(content,str) or not 1<=len(content.strip())<=500:
+            raise BridgeError('VALIDATION_FAILED','대화는 1~500자로 입력해 주세요.',422)
+        measurements = self.coach_measurements(uid, analysis_id)
+        saved_routine = None
+        if hasattr(self, 'workouts'):
+            from bridge.workouts import today
+            with self.db() as db:
+                row = db.execute('SELECT id FROM demo_routines WHERE uid=? AND scheduled_date=?', (uid, today().isoformat())).fetchone()
+                if row:
+                    routine = self.workouts.routine(db, uid, row['id'])
+                    saved_routine = {key: routine[key] for key in ('routine_id', 'title', 'scheduled_date', 'status')}
+                    saved_routine['items'] = [{'name': item['exercise']['name'], 'sets': item['target_sets'],
+                        'reps': item['target_reps'], 'rest_sec': item['rest_sec']} for item in routine['items']]
+        if self.coach is None:
+            raise BridgeError('COACH_NOT_CONFIGURED','코치 모델을 설정해 주세요.',503)
+        if not self.chat_lock.acquire(False):
+            raise BridgeError('COACH_BUSY','다른 대화에 답변 중입니다. 잠시 후 다시 시도하세요.',503)
+        try:
+            previous=self.chat_history(uid)[-14:]
+            messages=[{'role':m['role'],'content':m['content']} for m in previous]
+            messages.append({'role':'user','content':content.strip()})
+            while sum(len(m['content'].encode('utf-8')) for m in messages)>5500 and len(messages)>1:
+                messages=messages[2:]
+            from pydantic import ValidationError
+            try:
+                result=self.coach.chat(ChatRequest(messages=messages, measurements=measurements,
+                    saved_routine=saved_routine, **({'profile':profile} if profile is not None else {})))
+            except ValidationError as exc:
+                raise BridgeError('VALIDATION_FAILED','대화 내용을 확인해 주세요.',422) from exc
+            except CoachFailure as exc:
+                raise BridgeError(exc.code,exc.message,exc.status) from exc
+            text=result['message']['content']
+            source=result['response_source']
+            if source=='rule_based_scope_guidance':text='[안내 원칙 · 규칙 기반]\n'+text
+            if result.get('plan'):
+                plan=result['plan']
+                text+='\n\n[규칙 기반 일반 예시]\n'+f"주 {plan['weekly_days']}회 · 한 번에 {plan['session_minutes']}분\n"
+                text+='\n'.join(f"{step['title']}: {step['minutes']}분" for step in plan['steps'])
+                text+='\n개인별 운동 처방이나 저장된 루틴이 아닙니다.'
+            # Commit both sides only after a successful response; no orphan user turn.
+            with self.db() as db:
+                first=db.execute('INSERT INTO coach_messages(uid,role,content,created_at,model,source) VALUES(?,?,?,?,?,?)',
+                    (uid,'user',content.strip(),now(),None,'user')).lastrowid
+                second=db.execute('INSERT INTO coach_messages(uid,role,content,created_at,model,source) VALUES(?,?,?,?,?,?)',
+                    (uid,'assistant',text,now(),result.get('model'),source)).lastrowid
+                user_message=self.chat_view(db.execute('SELECT * FROM coach_messages WHERE id=?',(first,)).fetchone())
+                assistant_message=self.chat_view(db.execute('SELECT * FROM coach_messages WHERE id=?',(second,)).fetchone())
+                db.execute('DELETE FROM coach_messages WHERE uid=? AND id NOT IN (SELECT id FROM coach_messages WHERE uid=? ORDER BY id DESC LIMIT 100)',(uid,uid))
+            return {'user_message':user_message,'assistant_message':assistant_message,
+                    'context':{'analysis_id':analysis_id,'measurements_provided':measurements is not None,
+                               'context_used':bool(result.get('context_used',False)),
+                               **({'saved_routine_id': saved_routine['routine_id']} if saved_routine else {})}}
+        finally:
+            self.chat_lock.release()
+
+    def chat_clear(self, uid):
+        if not self.chat_lock.acquire(False):
+            raise BridgeError('COACH_BUSY','답변이 끝난 뒤 대화를 삭제해 주세요.',409)
+        try:
+            with self.db() as db:
+                count=db.execute('DELETE FROM coach_messages WHERE uid=?',(uid,)).rowcount
+            return {'deleted':count}
+        finally:self.chat_lock.release()
 
     def signature(self, photo, expires):
         return hmac.new(self.secret, f"{photo['id']}:{photo['uid']}:{expires}".encode(), hashlib.sha256).hexdigest()
@@ -147,11 +261,12 @@ class FlutterBridge:
     def start(self, user, photo_id, side_id=None, goal_id=None):
         if goal_id is not None:
             raise BridgeError('GOAL_NOT_READY', '현재 AI 연결은 목표 비교를 제공하지 않아요.')
-        if not isinstance(photo_id, int) or isinstance(photo_id, bool) or photo_id <= 0:
+        if not valid_id(photo_id):
             raise BridgeError('VALIDATION_FAILED', '정면 사진 ID가 필요해요.')
-        if side_id is not None and (not isinstance(side_id, int) or isinstance(side_id, bool) or side_id <= 0):
+        if side_id is not None and not valid_id(side_id):
             raise BridgeError('VALIDATION_FAILED', '측면 사진 ID를 확인하세요.')
         acquired = False
+        reserved_id = None
         try:
             with self.db() as db:
                 db.execute('BEGIN IMMEDIATE')
@@ -177,13 +292,21 @@ class FlutterBridge:
                 cursor = db.execute("INSERT INTO analyses(uid,photo_id,side_id,status,created_at) VALUES(?,?,?,'pending',?)",
                                     (uid, photo_id, side_id, now()))
                 analysis = db.execute('SELECT * FROM analyses WHERE id=?', (cursor.lastrowid,)).fetchone()
+                reserved_id = analysis['id']
+                with self.active_lock:
+                    self.active_files[reserved_id] = {photo['file']}
+                    if side_id is not None:
+                        self.active_files[reserved_id].add(side['file'])
         except Exception:
+            if reserved_id is not None:
+                self.release_files(reserved_id)
             if acquired:
                 self.capacity.release()
             raise
         try:
             self.executor.submit(self.process, analysis['id'], photo['file'], side['file'] if side_id is not None else None)
         except Exception:
+            self.release_files(analysis['id'])
             self.capacity.release()
             self.fail(analysis['id'], 'AI_FAILED', '분석을 시작하지 못했어요.')
         return self.ticket(analysis)
@@ -216,14 +339,17 @@ class FlutterBridge:
             log.warning('Analysis %s failed: %s', analysis_id, type(exc).__name__)
             self.fail(analysis_id, code, message)
         finally:
+            self.release_files(analysis_id)
             self.capacity.release()
 
     def detail(self, db, uid, analysis_id):
+        if not valid_id(analysis_id):
+            raise BridgeError('NOT_FOUND', '분석을 찾을 수 없어요.', 404)
         row = db.execute('SELECT * FROM analyses WHERE id=? AND uid=?', (analysis_id, uid)).fetchone()
         if row is None:
             raise BridgeError('NOT_FOUND', '분석을 찾을 수 없어요.', 404)
         if row['status'] == 'pending' and (datetime.now(timezone.utc)-datetime.fromisoformat(row['created_at'])).total_seconds() > 90:
-            db.execute("UPDATE analyses SET status='failed',error_code='AI_TIMEOUT',error_message=?,completed_at=? WHERE id=?",
+            db.execute("UPDATE analyses SET status='failed',error_code='AI_TIMEOUT',error_message=?,completed_at=? WHERE id=? AND status='pending'",
                        ('분석 시간이 초과됐어요.', now(), analysis_id))
             row = db.execute('SELECT * FROM analyses WHERE id=?', (analysis_id,)).fetchone()
         result = json.loads(row['payload']) if row['payload'] else {}
@@ -236,9 +362,10 @@ class FlutterBridge:
         return result
 
 
-def install(app, directory, backend_url, normalize):
+def install(app, directory, backend_url, normalize, coach=None):
     service = FlutterBridge(directory, backend_url, lambda: app.state.engine, normalize)
     app.state.flutter_bridge = service
+    service.coach = coach
     router = APIRouter()
 
     @app.exception_handler(BridgeError)
@@ -259,67 +386,118 @@ def install(app, directory, backend_url, normalize):
     def users(request: Request, tail: str = '', body: dict | None = Body(default=None)):
         return proxy(request, body)
 
+    @router.get('/api/ai-coach/messages')
+    def coach_messages(request: Request):
+        user=service.user(request,True)
+        return {'messages':service.chat_history(user['user_id'])}
+
+    @router.post('/api/ai-coach/messages')
+    def coach_message(request: Request, body: dict = Body()):
+        user=service.user(request,True)
+        return service.chat_send(user['user_id'],body.get('content'),body.get('profile'),body.get('analysis_id'))
+
+    @router.delete('/api/ai-coach/messages')
+    def coach_delete(request: Request):
+        user=service.user(request,cleanup=True)
+        return service.chat_clear(user['user_id'])
+
     @router.post('/api/photos', status_code=201)
     def upload(request: Request, image: UploadFile = File(), type: str = Form(default='current'), side: str = Form(default='front')):
         user = service.user(request)
         if type not in {'current', 'goal'} or side not in {'front', 'side', 'back'}:
             raise BridgeError('VALIDATION_FAILED', '사진 종류를 확인해 주세요.')
-        with service.db() as db:
-            db.execute('BEGIN IMMEDIATE')
-            if db.execute('SELECT COUNT(*) FROM photos WHERE uid=? AND deleted_at IS NULL', (user['user_id'],)).fetchone()[0] >= 20:
-                raise BridgeError('PHOTO_LIMIT_EXCEEDED', '사진은 최대 20장 보관할 수 있어요.')
-            with tempfile.TemporaryDirectory(dir=service.root) as directory:
-                try:
-                    normalized = service.normalize(image, Path(directory))
-                except HTTPException as exc:
-                    raise BridgeError('VALIDATION_FAILED', '올바른 10MB 이하 JPG/PNG 사진을 사용해 주세요.') from exc
-                filename = uuid.uuid4().hex + '.jpg'
-                target = service.photos / filename
-                target.write_bytes(normalized.read_bytes())
-            try:
+        target = None
+        try:
+            with service.db() as db:
+                db.execute('BEGIN IMMEDIATE')
+                if db.execute('SELECT COUNT(*) FROM photos WHERE uid=? AND deleted_at IS NULL', (user['user_id'],)).fetchone()[0] >= 20:
+                    raise BridgeError('PHOTO_LIMIT_EXCEEDED', '사진은 최대 20장 보관할 수 있어요.')
+                with tempfile.TemporaryDirectory(dir=service.root) as directory:
+                    try:
+                        normalized = service.normalize(image, Path(directory))
+                    except HTTPException as exc:
+                        raise BridgeError('VALIDATION_FAILED', '올바른 10MB 이하 JPG/PNG 사진을 사용해 주세요.') from exc
+                    filename = uuid.uuid4().hex + '.jpg'
+                    target = service.photos / filename
+                    target.write_bytes(normalized.read_bytes())
                 cursor = db.execute('INSERT INTO photos(uid,type,side,file,created_at) VALUES(?,?,?,?,?)',
                                     (user['user_id'], type, side, filename, now()))
                 photo = db.execute('SELECT * FROM photos WHERE id=?', (cursor.lastrowid,)).fetchone()
                 return service.photo_view(photo, str(request.base_url).rstrip('/'))
-            except Exception:
+        except Exception:
+            # The context manager commits after constructing the response. Include
+            # that commit in cleanup, otherwise a disk/DB error leaves an orphan.
+            if target is not None:
                 target.unlink(missing_ok=True)
-                raise
+            raise
 
     @router.get('/api/photos')
     def photos(request: Request, type: str = 'current', page: int = 1, page_size: int = 20):
         user = service.user(request)
-        if page < 1 or not 1 <= page_size <= 100:
-            raise BridgeError('VALIDATION_FAILED', '페이지 범위를 확인하세요.')
+        limit, offset = page_bounds(page, page_size)
         with service.db() as db:
-            rows = db.execute('SELECT * FROM photos WHERE uid=? AND type=? AND deleted_at IS NULL ORDER BY id DESC', (user['user_id'], type)).fetchall()
-        return {'items': [service.photo_view(row, str(request.base_url).rstrip('/')) for row in rows[(page-1)*page_size:page*page_size]], 'total': len(rows), 'page': page}
+            db.execute('BEGIN')
+            params = (user['user_id'], type)
+            total = db.execute('SELECT COUNT(*) FROM photos WHERE uid=? AND type=? AND deleted_at IS NULL', params).fetchone()[0]
+            rows = db.execute('SELECT * FROM photos WHERE uid=? AND type=? AND deleted_at IS NULL ORDER BY id DESC LIMIT ? OFFSET ?', (*params, limit, offset)).fetchall()
+        return {'items': [service.photo_view(row, str(request.base_url).rstrip('/')) for row in rows], 'total': total, 'page': page}
 
     @router.get('/api/photo-files/{photo_id}')
     def photo_file(photo_id: int, expires: int, signature: str):
+        if not valid_id(photo_id):
+            raise BridgeError('NOT_FOUND', '사진을 찾을 수 없어요.', 404)
         with service.db() as db:
             row = db.execute('SELECT * FROM photos WHERE id=? AND deleted_at IS NULL', (photo_id,)).fetchone()
-        if row is None or expires < int(datetime.now(timezone.utc).timestamp()) or not hmac.compare_digest(service.signature(row, expires), signature):
+        # compare_digest rejects non-ASCII strings; malformed links must stay a 404.
+        if (row is None or expires < int(datetime.now(timezone.utc).timestamp())
+                or len(signature) != 64 or not signature.isascii()
+                or not hmac.compare_digest(service.signature(row, expires), signature)):
             raise BridgeError('NOT_FOUND', '사진을 찾을 수 없어요.', 404)
         path = service.photos / row['file']
         if not path.is_file():
             raise BridgeError('NOT_FOUND', '사진을 찾을 수 없어요.', 404)
-        return Response(path.read_bytes(), media_type='image/jpeg', headers={'Cache-Control': 'no-store'})
+        try:
+            content = path.read_bytes()
+        except FileNotFoundError as exc:
+            # A deletion may complete between the existence check and the read.
+            raise BridgeError('NOT_FOUND', '사진을 찾을 수 없어요.', 404) from exc
+        return Response(content, media_type='image/jpeg', headers={'Cache-Control': 'no-store'})
 
     def delete(request, photo_id=None, type='current'):
-        user = service.user(request)
+        user = service.user(request, cleanup=True)
+        files_to_delete = []
         with service.db() as db:
             db.execute('BEGIN IMMEDIATE')
-            rows = [service.owned_photo(db, user['user_id'], photo_id)] if photo_id is not None else db.execute('SELECT * FROM photos WHERE uid=? AND type=? AND deleted_at IS NULL', (user['user_id'], type)).fetchall()
+            if photo_id is not None:
+                if not valid_id(photo_id):
+                    raise BridgeError('NOT_FOUND', '사진을 찾을 수 없어요.', 404)
+                # A completed soft delete can be retried after a filesystem error.
+                row = db.execute('SELECT * FROM photos WHERE id=? AND uid=?', (photo_id, user['user_id'])).fetchone()
+                if row is None:
+                    raise BridgeError('NOT_FOUND', '사진을 찾을 수 없어요.', 404)
+                rows = [row]
+            else:
+                rows = db.execute('SELECT * FROM photos WHERE uid=? AND type=? AND deleted_at IS NULL', (user['user_id'], type)).fetchall()
             deleted = skipped = 0
             for row in rows:
                 busy = db.execute("SELECT id FROM analyses WHERE uid=? AND status='pending' AND (photo_id=? OR side_id=?)", (user['user_id'], row['id'], row['id'])).fetchone()
-                if busy:
+                if busy or service.photo_is_active(row['file']):
                     skipped += 1
                     continue
-                (service.photos / row['file']).unlink(missing_ok=True)
                 db.execute('UPDATE photos SET deleted_at=? WHERE id=?', (now(), row['id']))
+                files_to_delete.append(service.photos / row['file'])
                 deleted += 1
-            return {'deleted_count': deleted, 'skipped_count': skipped}
+        # Never remove the only source file before the database commit succeeds.
+        incomplete = False
+        for path in files_to_delete:
+            try:
+                path.unlink(missing_ok=True)
+            except OSError:
+                incomplete = True
+                log.warning('A deleted photo awaits filesystem cleanup')
+        if incomplete:
+            raise BridgeError('PHOTO_DELETE_INCOMPLETE', '사진 접근은 차단했지만 원본 정리를 마치지 못했어요. 같은 사진 삭제를 다시 시도해 주세요.', 503)
+        return {'deleted_count': deleted, 'skipped_count': skipped}
 
     @router.delete('/api/photos/{photo_id}', status_code=204)
     def delete_one(request: Request, photo_id: int):
@@ -350,21 +528,19 @@ def install(app, directory, backend_url, normalize):
     @router.get('/api/body-analyses')
     def history(request: Request, page: int = 1, page_size: int = 20):
         user = service.user(request, True)
-        if page < 1 or not 1 <= page_size <= 100:
-            raise BridgeError('VALIDATION_FAILED', '페이지 범위를 확인하세요.')
+        limit, offset = page_bounds(page, page_size)
         with service.db() as db:
-            rows = db.execute('SELECT * FROM analyses WHERE uid=? ORDER BY id DESC', (user['user_id'],)).fetchall()
-        return {'items': [{'analysis_id': row['id'], 'status': row['status'], 'created_at': row['created_at'], 'balance_score': None, 'body_type': None} for row in rows[(page-1)*page_size:page*page_size]], 'total': len(rows), 'page': page}
+            db.execute('BEGIN')
+            total = db.execute('SELECT COUNT(*) FROM analyses WHERE uid=?', (user['user_id'],)).fetchone()[0]
+            rows = db.execute('SELECT id,status,created_at FROM analyses WHERE uid=? ORDER BY id DESC LIMIT ? OFFSET ?', (user['user_id'], limit, offset)).fetchall()
+        return {'items': [{'analysis_id': row['id'], 'status': row['status'], 'created_at': row['created_at'], 'balance_score': None, 'body_type': None} for row in rows], 'total': total, 'page': page}
 
     @router.get('/api/goal-bodies')
     def goal(request: Request):
         service.user(request, True)
         raise BridgeError('GOAL_NOT_FOUND', '등록한 목표 체형이 없어요.', 404)
 
-    @router.post('/api/routines')
-    def routine(request: Request):
-        service.user(request, True)
-        raise BridgeError('GOAL_NOT_READY', '현재 연결은 운동 추천을 제공하지 않아요.')
-
     app.include_router(router)
+    from bridge.workouts import install_workouts
+    install_workouts(app, service)
     return service
