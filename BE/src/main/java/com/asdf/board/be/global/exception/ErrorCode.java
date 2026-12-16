@@ -40,6 +40,8 @@ public enum ErrorCode {
     ALREADY_BLOCKED(HttpStatus.CONFLICT, "이미 차단한 사용자예요."),
     ALLERGY_DUPLICATED(HttpStatus.CONFLICT, "이미 등록된 항목이에요."),
     ANALYSIS_NOT_READY(HttpStatus.CONFLICT, "분석이 완료된 뒤에 사용할 수 있어요."),
+    ANALYSIS_IN_PROGRESS(HttpStatus.CONFLICT, "이미 분석이 진행 중이에요. 잠시 후 다시 확인해 주세요."),
+    ANALYSIS_QUOTA_EXCEEDED(HttpStatus.TOO_MANY_REQUESTS, "오늘의 분석 횟수를 모두 사용했어요. 내일 다시 이용해 주세요."),
     PHOTO_IN_USE(HttpStatus.CONFLICT, "목표 체형을 분석하는 중인 사진이에요. 잠시 후 다시 시도해 주세요."),
     INVALID_IMAGE(HttpStatus.BAD_REQUEST, "JPG 또는 PNG 사진만 올릴 수 있어요."),
     WORKOUT_ALREADY_COMPLETED(HttpStatus.CONFLICT, "이미 끝난 운동 기록이에요."),

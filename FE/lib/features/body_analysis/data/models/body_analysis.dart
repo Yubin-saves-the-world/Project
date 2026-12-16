@@ -18,12 +18,14 @@ class AnalysisSummary {
     required this.createdAt,
     this.score,
     this.bodyType,
+    this.source = 'photo',
   });
   final int id;
   final AnalysisStatus status;
   final DateTime createdAt;
   final num? score;
   final String? bodyType;
+  final String source;
   factory AnalysisSummary.fromJson(Map<String, dynamic> json) =>
       AnalysisSummary(
         id: json['analysis_id'] as int,
@@ -31,6 +33,7 @@ class AnalysisSummary {
         createdAt: DateTime.parse(json['created_at'] as String),
         score: json['balance_score'] as num?,
         bodyType: json['body_type'] as String?,
+        source: json['source'] as String? ?? 'photo',
       );
 }
 

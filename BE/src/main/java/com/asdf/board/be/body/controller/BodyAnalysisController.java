@@ -36,6 +36,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Slf4j
 @Tag(name = "body", description = "체형 분석")
@@ -78,18 +79,43 @@ public class BodyAnalysisController {
         );
     }
 
+    private static final ZoneId KST = ZoneId.of("Asia/Seoul");
+    private static final int DAILY_LIMIT = 3;
+    private static final int MEMO_MAX_LENGTH = 500;
+    private final Set<Long> analyzing = ConcurrentHashMap.newKeySet();
+
+    private int usedToday(Long userId) {
+        return analysisRepository.countByUserIdAndCreatedAtGreaterThanEqualAndStatusIn(
+                userId, LocalDate.now(KST).atStartOfDay(),
+                List.of(BodyAnalysis.Status.done, BodyAnalysis.Status.pending));
+    }
+
+    private void requireQuota(Long userId) {
+        if (usedToday(userId) >= DAILY_LIMIT) throw new ApiException(ErrorCode.ANALYSIS_QUOTA_EXCEEDED);
+    }
+
+    private Photo ownPhoto(Object id, Long userId) {
+        Photo photo = photoRepository.findById(Long.valueOf(id.toString()))
+                .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
+        if (!photo.getUser().getId().equals(userId)) throw new ApiException(ErrorCode.FORBIDDEN);
+        return photo;
+    }
+
+    private GoalBody ownGoal(Object id, Long userId) {
+        GoalBody goal = goalBodyRepository.findById(Long.valueOf(id.toString()))
+                .orElseThrow(() -> new ApiException(ErrorCode.GOAL_NOT_FOUND));
+        if (!goal.getUser().getId().equals(userId)) throw new ApiException(ErrorCode.FORBIDDEN);
+        return goal;
+    }
+
     @GetMapping("/usage")
     public Map<String, Object> usage(@AuthenticationPrincipal Jwt jwt) {
-        int limit = 3;
-        ZoneId kst = ZoneId.of("Asia/Seoul");
-        LocalDate today = LocalDate.now(kst);
-        int used = analysisRepository.countByUserIdAndCreatedAtGreaterThanEqualAndStatusIn(
-                userId(jwt), today.atStartOfDay(), List.of(BodyAnalysis.Status.done, BodyAnalysis.Status.pending));
-        String resetAt = today.plusDays(1).atStartOfDay(kst).toOffsetDateTime().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME);
+        int used = usedToday(userId(jwt));
+        String resetAt = LocalDate.now(KST).plusDays(1).atStartOfDay(KST).toOffsetDateTime().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME);
         return Map.of(
                 "used", used,
-                "limit", limit,
-                "remaining", Math.max(0, limit - used),
+                "limit", DAILY_LIMIT,
+                "remaining", Math.max(0, DAILY_LIMIT - used),
                 "reset_at", resetAt
         );
     }
@@ -108,8 +134,10 @@ public class BodyAnalysisController {
         User u = user(jwt);
         String text = (String) body.get("text");
         if (text == null || text.isBlank()) throw new ApiException(ErrorCode.VALIDATION_FAILED);
-        Long goalId = body.get("goal_body_id") != null ? Long.valueOf(body.get("goal_body_id").toString()) : null;
-        GoalBody goal = goalId != null ? goalBodyRepository.findById(goalId).orElse(null) : null;
+        text = text.trim();
+        if (text.codePointCount(0, text.length()) > MEMO_MAX_LENGTH) throw new ApiException(ErrorCode.VALIDATION_FAILED);
+        GoalBody goal = body.get("goal_body_id") != null ? ownGoal(body.get("goal_body_id"), u.getId()) : null;
+        requireQuota(u.getId());
 
         BodyAnalysis analysis = BodyAnalysis.builder()
                 .user(u)
@@ -117,7 +145,7 @@ public class BodyAnalysisController {
                 .status(BodyAnalysis.Status.done)
                 .goalBody(goal)
                 .textInput(text)
-                .textSummary(text.length() > 100 ? text.substring(0, 100) + "..." : text)
+                .textSummary(text)
                 .completedAt(LocalDateTime.now())
                 .build();
         analysis = analysisRepository.save(analysis);
@@ -128,16 +156,20 @@ public class BodyAnalysisController {
     @ResponseStatus(HttpStatus.CREATED)
     public Map<String, Object> startPhotoAnalysis(@RequestBody Map<String, Object> body, @AuthenticationPrincipal Jwt jwt) {
         User u = user(jwt);
-        Long photoId = Long.valueOf(body.get("photo_id").toString());
-        Photo photo = photoRepository.findById(photoId).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
-        if (!photo.getUser().getId().equals(userId(jwt))) throw new ApiException(ErrorCode.FORBIDDEN);
+        if (body.get("photo_id") == null) throw new ApiException(ErrorCode.VALIDATION_FAILED);
+        Photo photo = ownPhoto(body.get("photo_id"), u.getId());
+        Photo sidePhoto = body.get("side_photo_id") != null ? ownPhoto(body.get("side_photo_id"), u.getId()) : null;
+        GoalBody goal = body.get("goal_body_id") != null ? ownGoal(body.get("goal_body_id"), u.getId()) : null;
+        if (!analyzing.add(u.getId())) throw new ApiException(ErrorCode.ANALYSIS_IN_PROGRESS);
+        try {
+            requireQuota(u.getId());
+            return analyzePhoto(u, photo, sidePhoto, goal);
+        } finally {
+            analyzing.remove(u.getId());
+        }
+    }
 
-        Long sidePhotoId = body.get("side_photo_id") != null ? Long.valueOf(body.get("side_photo_id").toString()) : null;
-        Photo sidePhoto = sidePhotoId != null ? photoRepository.findById(sidePhotoId).orElse(null) : null;
-
-        Long goalId = body.get("goal_body_id") != null ? Long.valueOf(body.get("goal_body_id").toString()) : null;
-        GoalBody goal = goalId != null ? goalBodyRepository.findById(goalId).orElse(null) : null;
-
+    private Map<String, Object> analyzePhoto(User u, Photo photo, Photo sidePhoto, GoalBody goal) {
         BodyAnalysis.BodyAnalysisBuilder builder = BodyAnalysis.builder()
                 .user(u).source(BodyAnalysis.Source.photo).photo(photo).sidePhoto(sidePhoto).goalBody(goal);
 
@@ -420,6 +452,7 @@ public class BodyAnalysisController {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("analysis_id", a.getId());
         m.put("status", a.getStatus().name());
+        m.put("source", a.getSource().name());
         m.put("created_at", KstTime.iso(a.getCreatedAt()));
         m.put("balance_score", a.getBalanceScore());
         m.put("body_type", a.getBodyType());

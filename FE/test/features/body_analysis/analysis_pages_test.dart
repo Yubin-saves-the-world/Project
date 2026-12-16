@@ -76,9 +76,9 @@ void main() {
       );
       await tester.pumpAndSettle();
       await capture(tester, 'analysis-input-$scale');
-      await tester.ensureVisible(find.text('글로 설명하기'));
+      await tester.ensureVisible(find.text('몸 상태 메모'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('글로 설명하기'));
+      await tester.tap(find.text('몸 상태 메모'));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('analysis-text')), findsOneWidget);
       await tester.enterText(

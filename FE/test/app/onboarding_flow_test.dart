@@ -111,7 +111,7 @@ void main() {
     expect(find.text('사진으로 분석'), findsOneWidget);
     expect(find.text('준비 중'), findsNothing);
     expect(find.text('글 분석 준비 중'), findsNothing);
-    await tester.tap(find.text('글로 설명하기'));
+    await tester.tap(find.text('몸 상태 메모'));
     await tester.pumpAndSettle();
     expect(find.text('글 분석 준비 중'), findsNothing);
     expect(find.byKey(const Key('analysis-text')), findsOneWidget);
@@ -121,9 +121,9 @@ void main() {
     expect(find.text('다음에 하기').hitTestable(), findsOneWidget);
     expect(find.text('목표 체형'), findsOneWidget);
     expect(find.textContaining('로컬 미리보기에서는 실제 체형 분석'), findsNothing);
-    await tester.ensureVisible(find.text('분석 시작'));
+    await tester.ensureVisible(find.text('메모 저장'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('분석 시작'));
+    await tester.tap(find.text('메모 저장'));
     await tester.pumpAndSettle();
     expect(find.text('몸 상태를 1~500자로 입력해 주세요.'), findsOneWidget);
     expect(repository.progress.completed, isFalse);
@@ -455,7 +455,7 @@ void main() {
               ),
             );
           case 'text':
-            await tester.tap(find.text('글로 설명하기'));
+            await tester.tap(find.text('몸 상태 메모'));
         }
         await tester.pumpAndSettle();
         await tester.pump(const Duration(milliseconds: 100));

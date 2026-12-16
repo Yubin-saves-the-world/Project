@@ -104,7 +104,11 @@ class _AnalysisHistoryPageState extends State<AnalysisHistoryPage> {
                     Text(
                       switch (item.status) {
                         AnalysisStatus.done =>
-                          item.score == null ? '점수 산출 불가' : '${item.score}점',
+                          item.source == 'text'
+                              ? '몸 상태 메모'
+                              : item.score == null
+                              ? '점수 산출 불가'
+                              : '${item.score}점',
                         AnalysisStatus.pending => '분석 중 · 이어서 확인',
                         AnalysisStatus.failed => '분석 실패',
                         AnalysisStatus.unknown => '상태 확인 필요',

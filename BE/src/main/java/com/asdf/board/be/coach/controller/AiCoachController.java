@@ -168,7 +168,8 @@ public class AiCoachController {
                 if (a.getBalanceScore() != null) sb.append(" 균형 점수 ").append(a.getBalanceScore()).append("점,");
                 if (a.getShoulderTiltDeg() != null) sb.append(" 어깨 기울기 ").append(a.getShoulderTiltDeg()).append("도,");
                 if (a.getPelvisTiltDeg() != null) sb.append(" 골반 기울기 ").append(a.getPelvisTiltDeg()).append("도,");
-                if (a.getTextSummary() != null) sb.append(" 요약: ").append(a.getTextSummary());
+                if (a.getTextSummary() != null) sb.append(a.getSource() == BodyAnalysis.Source.text
+                        ? " 측정 없음, 회원이 직접 적은 몸 상태: " : " 요약: ").append(a.getTextSummary());
                 sb.append("\n");
             }
         }
