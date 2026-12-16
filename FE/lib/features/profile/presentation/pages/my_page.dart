@@ -473,7 +473,7 @@ class _MyPageState extends State<MyPage> {
                   icon: Icons.insights_outlined,
                 ),
                 _row(
-                  '교정 운동',
+                  '자세 교정',
                   '',
                   () => _open(CorrectionPage(api: widget.api!)),
                   icon: Icons.self_improvement_outlined,

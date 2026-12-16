@@ -767,3 +767,15 @@ JWT 기본 저장소를 OS 보안 저장소로 변경하고 기존 토큰 이전
 - 네이티브: iOS `AppDelegate`에 알림 센터 delegate, 안드로이드 desugaring·`POST_NOTIFICATIONS`·`RECEIVE_BOOT_COMPLETED`·예약 수신기. 안드로이드는 정확한 알람 권한 없이 `inexactAllowWhileIdle`라 몇 분 늦을 수 있다.
 - 테스트: 앱 8개 추가(예약 계획, 동기화·로그아웃 취소, 설정 화면, 휴식 시간 조절), 서버 `NotificationSettingsApiTest` 2개. 앱 379 통과·23 실패(전부 이전부터 실패하던 것), 서버 158 통과. `workout_page_test`는 타이머가 커져 1.3배 글자에서 '수정' 버튼까지 스크롤하도록 고쳤다.
 - 시뮬레이터에서 알림 설정 화면이 서버 값으로 뜨는 것까지 확인. 실제 알림 수신은 개발 DB에 기록을 만들지 않으려고 확인하지 않았다.
+
+## 2026-12-03 자세 교정 프로그램
+
+- 버그: AI 분석은 판정을 `level: unavailable`(검증 안 된 프로필)로 보내고 각도만 숫자로 남겨, 기존 교정 추천은 늘 비어 있었다. 이제 저장된 각도(`shoulder_tilt_deg`, `pelvis_tilt_deg`)로 직접 진단한다. 기존 `caution` 판정도 함께 읽는다.
+- 진단 기준: 절댓값 2.5° 이상 주의, 5° 이상 관리 필요. 목 전방 기울기는 검증 전이라 '참고'로만 보여 주고 추천 기준에 쓰지 않는다. 최근 사진 분석 2개를 비교해 "지난 분석보다 X° 줄었어요/늘었어요"를 보여 준다.
+- 서버
+  - `V10__correction_program.sql`: `correction_exercises`에 `steps`·`caution`·`hold_seconds`·`minutes` 추가, 기본 교정 운동 9개에 단계별 방법과 주의할 점 입력. 완료 기록 테이블 `correction_logs`(사용자·운동·날짜 고유).
+  - `GET /api/correction-exercises`: `diagnosis`, `items`(문제 항목별 최대 3개), `today`(문제 항목을 번갈아 3개, 문제가 없으면 항목별 1개씩), `today_minutes`, `week_done_days`.
+  - `PUT`/`DELETE /api/correction-exercises/{id}/done`: 오늘 완료 표시·취소(여러 번 눌러도 하루 1건).
+- 앱: '교정 운동'을 **자세 교정**으로 바꿨다. 내 자세 카드(분석이 없으면 체형 분석 안내) → 오늘의 교정(체크, 진행 x/y, 이번 주 한 날 수) → 항목별 교정 운동. 상세는 번호 단계, 주의할 점, 버티기 타이머(시작·일시정지·다시 하기, 끝나면 진동), 하단 "오늘 완료로 표시".
+- 테스트: 서버 `CorrectionProgramApiTest` 4개(임시 DB 포트 3399, 전체 162 통과), 앱 교정 화면 3개(전체 383 통과·이전부터 실패하던 23개 그대로).
+- 개발 서버에 V10 적용 확인(9개 운동에 단계 입력됨). 시뮬레이터에서 화면이 뜨는 것까지 봤고, 완료 체크는 개발 DB에 기록이 남아 눌러 보지 않았다.

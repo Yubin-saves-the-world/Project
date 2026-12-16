@@ -17,27 +17,44 @@ import 'package:http/testing.dart';
 
 class FakeServer {
   final calls = <String>[];
+  final correctionDone = <int>{};
+  bool withAnalysis = false;
   final allergies = <Map<String, dynamic>>[];
   bool dietCreated = false;
 
-  http.Response _json(Object body, [int status = 200]) =>
-      http.Response.bytes(utf8.encode(jsonEncode(body)), status, headers: {'content-type': 'application/json'});
+  http.Response _json(Object body, [int status = 200]) => http.Response.bytes(
+    utf8.encode(jsonEncode(body)),
+    status,
+    headers: {'content-type': 'application/json'},
+  );
 
-  http.Response _error(String code, int status) =>
-      _json({'code': code, 'message': code, 'status': status, 'fields': null}, status);
+  http.Response _error(String code, int status) => _json({
+    'code': code,
+    'message': code,
+    'status': status,
+    'fields': null,
+  }, status);
 
   Future<http.Response> handle(http.Request q) async {
     final path = q.url.path;
     calls.add('${q.method} $path');
-    if (path == '/api/users/me/allergies' && q.method == 'GET') return _json({'items': allergies});
+    if (path == '/api/users/me/allergies' && q.method == 'GET')
+      return _json({'items': allergies});
     if (path == '/api/users/me/allergies' && q.method == 'POST') {
       final item = (jsonDecode(q.body) as Map)['item'] as String;
-      if (allergies.any((a) => a['item'] == item)) return _error('ALLERGY_DUPLICATED', 409);
-      allergies.add({'allergy_id': allergies.length + 1, 'item': item, 'created_at': '2026-12-01T09:00:00+09:00'});
+      if (allergies.any((a) => a['item'] == item))
+        return _error('ALLERGY_DUPLICATED', 409);
+      allergies.add({
+        'allergy_id': allergies.length + 1,
+        'item': item,
+        'created_at': '2026-12-01T09:00:00+09:00',
+      });
       return _json(allergies.last, 201);
     }
     if (path.startsWith('/api/users/me/allergies/') && q.method == 'DELETE') {
-      allergies.removeWhere((a) => '${a['allergy_id']}' == path.split('/').last);
+      allergies.removeWhere(
+        (a) => '${a['allergy_id']}' == path.split('/').last,
+      );
       return http.Response('', 204);
     }
     if (path == '/api/users/me/profile/history') {
@@ -53,13 +70,59 @@ class FakeServer {
     }
     if (path == '/api/correction-exercises') {
       final issue = q.url.queryParameters['target_issue'];
+      Map<String, dynamic> item(int id, String issue, String name, int? hold) =>
+          {
+            'correction_id': id,
+            'target_issue': issue,
+            'name': name,
+            'duration_or_reps': '10회 × 2세트',
+            'media_url': null,
+            'hold_seconds': hold,
+            'minutes': 3,
+            'done_today': correctionDone.contains(id),
+          };
       return _json({
-        'analysis_id': null,
-        'items': issue == null
-            ? []
-            : [
-                {'correction_id': 4, 'target_issue': issue, 'name': '친 턱', 'duration_or_reps': '10회 × 2세트', 'media_url': null},
-              ],
+        'analysis_id': withAnalysis ? 31 : null,
+        'diagnosis': withAnalysis
+            ? [
+                {
+                  'issue': 'shoulder_tilt',
+                  'label': '어깨 기울기',
+                  'value_deg': -3.1,
+                  'previous_deg': 4.0,
+                  'level': 'caution',
+                },
+                {
+                  'issue': 'pelvis_tilt',
+                  'label': '골반 기울기',
+                  'value_deg': 1.2,
+                  'previous_deg': null,
+                  'level': 'good',
+                },
+              ]
+            : [],
+        'items': issue != null
+            ? [item(4, issue, '친 턱', 5)]
+            : withAnalysis
+            ? [item(1, 'shoulder_tilt', '벽 천사', null)]
+            : [],
+        'today': [
+          item(1, 'shoulder_tilt', '벽 천사', null),
+          item(2, 'pelvis_tilt', '글루트 브릿지', null),
+          item(4, 'neck_forward', '친 턱', 5),
+        ],
+        'today_minutes': 9,
+        'week_done_days': correctionDone.isEmpty ? 0 : 1,
+      });
+    }
+    if (path.endsWith('/done') &&
+        path.startsWith('/api/correction-exercises/')) {
+      final id = int.parse(path.split('/')[3]);
+      q.method == 'PUT' ? correctionDone.add(id) : correctionDone.remove(id);
+      return _json({
+        'correction_id': id,
+        'done_today': q.method == 'PUT',
+        'week_done_days': correctionDone.isEmpty ? 0 : 1,
       });
     }
     if (path == '/api/correction-exercises/4') {
@@ -70,6 +133,11 @@ class FakeServer {
         'duration_or_reps': '10회 × 2세트',
         'media_url': null,
         'method': '턱을 뒤로 당겨 5초 유지합니다.',
+        'steps': ['정면을 봅니다.', '턱을 뒤로 당깁니다.', '5초 유지합니다.'],
+        'caution': '고개를 숙이지 않습니다.',
+        'hold_seconds': 5,
+        'minutes': 2,
+        'done_today': correctionDone.contains(4),
       });
     }
     if (path == '/api/diet-plans' && q.method == 'GET') {
@@ -86,7 +154,13 @@ class FakeServer {
             'meal_type': 'breakfast',
             'total_kcal': 600,
             'items': [
-              {'diet_item_id': 1, 'food_name': '현미밥', 'amount': '1공기', 'kcal': 300, 'product': null},
+              {
+                'diet_item_id': 1,
+                'food_name': '현미밥',
+                'amount': '1공기',
+                'kcal': 300,
+                'product': null,
+              },
             ],
           },
         ],
@@ -107,7 +181,12 @@ class FakeServer {
       dietCreated = true;
       return _json({'analysis_id': 7, 'plans': []}, 201);
     }
-    if (path == '/api/streaks') return _json({'current_streak': 3, 'longest_streak': 5, 'last_workout_date': '2026-12-01'});
+    if (path == '/api/streaks')
+      return _json({
+        'current_streak': 3,
+        'longest_streak': 5,
+        'last_workout_date': '2026-12-01',
+      });
     if (path == '/api/workout-logs/stats') {
       return _json({
         'workout_days': 2,
@@ -125,7 +204,8 @@ class FakeServer {
         ],
       });
     }
-    if (path == '/api/missions/current') return _error('NO_ACTIVE_MISSION', 404);
+    if (path == '/api/missions/current')
+      return _error('NO_ACTIVE_MISSION', 404);
     if (path == '/api/partner-products') {
       return _json({
         'items': [
@@ -135,7 +215,12 @@ class FakeServer {
             'price': 2500,
             'category': 'food',
             'partner_name': '시연용 푸드샵',
-            'nutrition': {'kcal': 120, 'carb_g': 0, 'protein_g': 23, 'fat_g': 2},
+            'nutrition': {
+              'kcal': 120,
+              'carb_g': 0,
+              'protein_g': 23,
+              'fat_g': 2,
+            },
             'link_url': 'https://example.com',
             'is_ad_labeled': true,
           },
@@ -187,7 +272,11 @@ void main() {
     server = FakeServer();
     final tokens = MemoryTokenStore();
     await tokens.write('token');
-    api = ApiClient(baseUrl: 'http://server.test', tokenStore: tokens, client: MockClient(server.handle));
+    api = ApiClient(
+      baseUrl: 'http://server.test',
+      tokenStore: tokens,
+      client: MockClient(server.handle),
+    );
   });
 
   Future<void> open(WidgetTester tester, Widget page) async {
@@ -217,14 +306,65 @@ void main() {
     expect(find.text('-1.5kg'), findsOneWidget);
   });
 
-  testWidgets('교정 운동은 항목을 고르면 목록과 상세를 보여 준다', (tester) async {
+  testWidgets('분석 전 자세 교정은 안내와 기본 루틴, 항목별 운동을 보여 준다', (tester) async {
     await open(tester, CorrectionPage(api: api));
-    expect(find.textContaining('주의가 필요한 자세가 없어요'), findsOneWidget);
-    await tester.tap(find.text('목 전방 기울기'));
+    expect(find.byKey(const Key('correction-no-analysis')), findsOneWidget);
+    expect(find.text('오늘의 교정 · 약 9분'), findsOneWidget);
+    expect(find.text('0 / 3'), findsOneWidget);
+    expect(find.textContaining('기본 스트레칭'), findsOneWidget);
+    await tester.drag(find.byType(ListView).first, const Offset(0, -600));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('친 턱'));
+    await tester.tap(find.text('목 전방 기울기').last);
     await tester.pumpAndSettle();
-    expect(find.text('턱을 뒤로 당겨 5초 유지합니다.'), findsOneWidget);
+    expect(find.text('10회 × 2세트'), findsWidgets);
+  });
+
+  testWidgets('분석 각도로 진단하고 체크하면 완료가 저장된다', (tester) async {
+    server.withAnalysis = true;
+    await open(tester, CorrectionPage(api: api));
+    expect(find.byKey(const Key('diagnosis-shoulder_tilt')), findsOneWidget);
+    expect(find.text('3.1°'), findsOneWidget);
+    expect(find.text('주의'), findsOneWidget);
+    expect(find.text('양호'), findsOneWidget);
+    expect(find.text('지난 분석보다 0.9° 줄었어요'), findsOneWidget);
+    expect(find.textContaining('주의가 필요한 자세부터'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('correction-check-1')));
+    await tester.pumpAndSettle();
+    expect(server.calls, contains('PUT /api/correction-exercises/1/done'));
+    expect(find.text('1 / 3'), findsOneWidget);
+    expect(find.text('최근 7일 중 1일 했어요.'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('correction-check-1')));
+    await tester.pumpAndSettle();
+    expect(server.calls, contains('DELETE /api/correction-exercises/1/done'));
+    expect(find.text('0 / 3'), findsOneWidget);
+  });
+
+  testWidgets('교정 상세는 단계·주의사항·버티기 타이머·완료 표시를 보여 준다', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(home: CorrectionDetailPage(api: api, id: 4)),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('턱을 뒤로 당깁니다.'), findsOneWidget);
+    expect(find.text('2'), findsOneWidget);
+    expect(find.text('5초 동안 자세를 유지해요.'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('hold-toggle')));
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.text('일시정지'), findsOneWidget);
+    expect(tester.widget<Text>(find.byKey(const Key('hold-left'))).data, '3');
+    await tester.pump(const Duration(seconds: 3));
+    expect(find.text('잘했어요! 필요하면 반대쪽도 해 주세요.'), findsOneWidget);
+    expect(find.text('다시 하기'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('correction-done')));
+    await tester.pumpAndSettle();
+    expect(server.correctionDone, {4});
+    expect(find.text('오늘 완료했어요 · 취소'), findsOneWidget);
+    await tester.drag(find.byType(ListView).first, const Offset(0, -600));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('correction-caution')), findsOneWidget);
   });
 
   testWidgets('식단이 없으면 최근 완료 분석으로 만든다', (tester) async {

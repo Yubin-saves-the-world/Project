@@ -29,6 +29,9 @@ public interface BodyAnalysisRepository extends JpaRepository<BodyAnalysis, Long
 
     Optional<BodyAnalysis> findFirstByUserIdAndStatusOrderByIdDesc(Long userId, BodyAnalysis.Status status);
 
+    List<BodyAnalysis> findTop2ByUserIdAndStatusAndSourceOrderByIdDesc(
+            Long userId, BodyAnalysis.Status status, BodyAnalysis.Source source);
+
     Optional<BodyAnalysis> findFirstByUserIdAndStatusAndSourceOrderByIdDesc(
             Long userId, BodyAnalysis.Status status, BodyAnalysis.Source source);
 }
