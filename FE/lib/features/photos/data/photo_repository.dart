@@ -8,6 +8,7 @@ abstract interface class PhotoRepository {
     required BodyPhotoType type,
     required BodyPhotoSide side,
   });
+  Future<Uint8List> image(int id);
   Future<void> delete(int id);
   Future<PhotoDeleteResult> deleteAll({
     BodyPhotoType type = BodyPhotoType.current,

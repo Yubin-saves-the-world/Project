@@ -17,6 +17,7 @@ abstract final class ApiContract {
   static const profile = '$me/profile';
   static const photos = '$prefix/photos';
   static String photo(int id) => '$photos/$id';
+  static String photoImage(int id) => '$photos/$id/image';
   static const bodyAnalyses = '$prefix/body-analyses';
   static const photoAnalysis = '$bodyAnalyses/photo';
   static const textAnalysis = '$bodyAnalyses/text';

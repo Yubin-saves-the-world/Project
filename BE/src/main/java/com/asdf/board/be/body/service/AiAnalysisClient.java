@@ -2,6 +2,7 @@ package com.asdf.board.be.body.service;
 
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ByteArrayResource;
@@ -14,20 +15,17 @@ import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestTemplate;
 
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.Map;
 
 @Slf4j
 @Service
+@RequiredArgsConstructor
 public class AiAnalysisClient {
 
     @Value("${vitality.ai.server-url:}")
     private String aiServerUrl;
 
-    @Value("${vitality.upload.dir:uploads}")
-    private String uploadDir;
+    private final BodyPhotoStorage storage;
 
     private final RestTemplate restTemplate = new RestTemplate();
     private final ObjectMapper objectMapper = new ObjectMapper();
@@ -40,14 +38,13 @@ public class AiAnalysisClient {
         if (!isConfigured()) return null;
 
         try {
-            Path root = Paths.get(uploadDir).toAbsolutePath();
-            byte[] frontBytes = Files.readAllBytes(root.resolve(storageKey));
+            byte[] frontBytes = storage.read(storageKey);
 
             MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
             body.add("front_images", namedResource(frontBytes, storageKey));
 
             if (sideStorageKey != null) {
-                byte[] sideBytes = Files.readAllBytes(root.resolve(sideStorageKey));
+                byte[] sideBytes = storage.read(sideStorageKey);
                 body.add("side_images", namedResource(sideBytes, sideStorageKey));
             }
 
@@ -75,10 +72,9 @@ public class AiAnalysisClient {
     public Integer similarity(String frontStorageKey, String goalStorageKey) {
         if (!isConfigured() || frontStorageKey == null || goalStorageKey == null) return null;
         try {
-            Path root = Paths.get(uploadDir).toAbsolutePath();
             MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
-            body.add("front_image", namedResource(Files.readAllBytes(root.resolve(frontStorageKey)), frontStorageKey));
-            body.add("goal_image", namedResource(Files.readAllBytes(root.resolve(goalStorageKey)), goalStorageKey));
+            body.add("front_image", namedResource(storage.read(frontStorageKey), frontStorageKey));
+            body.add("goal_image", namedResource(storage.read(goalStorageKey), goalStorageKey));
             HttpHeaders headers = new HttpHeaders();
             headers.setContentType(MediaType.MULTIPART_FORM_DATA);
             ResponseEntity<String> response = restTemplate.postForEntity(

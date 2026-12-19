@@ -37,6 +37,10 @@ class LocalPhotoRepository implements PhotoRepository {
   }
 
   @override
+  Future<Uint8List> image(int id) async =>
+      _items.firstWhere((v) => v.id == id).previewBytes!;
+
+  @override
   Future<void> delete(int id) async {
     _items.removeWhere((v) => v.id == id);
   }

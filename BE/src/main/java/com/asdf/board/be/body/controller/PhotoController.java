@@ -4,7 +4,7 @@ import com.asdf.board.be.body.entity.GoalBody;
 import com.asdf.board.be.body.entity.Photo;
 import com.asdf.board.be.body.repository.GoalBodyRepository;
 import com.asdf.board.be.body.repository.PhotoRepository;
-import com.asdf.board.be.community.service.PostImageStorage;
+import com.asdf.board.be.body.service.BodyPhotoStorage;
 import com.asdf.board.be.global.exception.ApiException;
 import com.asdf.board.be.global.exception.ErrorCode;
 import com.asdf.board.be.user.entity.User;
@@ -14,8 +14,10 @@ import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
@@ -35,7 +37,7 @@ public class PhotoController {
 
     private final PhotoRepository photoRepository;
     private final UserRepository userRepository;
-    private final PostImageStorage storage;
+    private final BodyPhotoStorage storage;
     private final GoalBodyRepository goalBodyRepository;
 
     @Value("${vitality.base-url:http://localhost:8080}")
@@ -63,13 +65,17 @@ public class PhotoController {
 
         try {
             if (!isJpegOrPng(file)) throw new ApiException(ErrorCode.INVALID_IMAGE);
-            String key = storage.store(file);
+            boolean png = isPng(file);
+            String key;
+            try (var in = file.getInputStream()) {
+                key = storage.store(in, png ? ".png" : ".jpg");
+            }
             Photo photo = Photo.builder()
                     .user(user)
                     .type(photoType)
                     .side(photoSide)
                     .storageKey(key)
-                    .contentType(isPng(file) ? "image/png" : "image/jpeg")
+                    .contentType(png ? "image/png" : "image/jpeg")
                     .sizeBytes((int) file.getSize())
                     .build();
             photo = photoRepository.save(photo);
@@ -100,6 +106,20 @@ public class PhotoController {
         Photo photo = photoRepository.findById(id).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
         if (!photo.getUser().getId().equals(Long.valueOf(jwt.getSubject()))) throw new ApiException(ErrorCode.FORBIDDEN);
         return photoToMap(photo);
+    }
+
+    @GetMapping("/{id}/image")
+    public ResponseEntity<byte[]> image(@PathVariable Long id, @AuthenticationPrincipal Jwt jwt) {
+        Photo photo = photoRepository.findById(id).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
+        if (!photo.getUser().getId().equals(Long.valueOf(jwt.getSubject()))) throw new ApiException(ErrorCode.FORBIDDEN);
+        try {
+            return ResponseEntity.ok()
+                    .contentType(MediaType.parseMediaType(photo.getContentType()))
+                    .cacheControl(CacheControl.noStore().cachePrivate())
+                    .body(storage.read(photo.getStorageKey()));
+        } catch (IOException e) {
+            throw new ApiException(ErrorCode.NOT_FOUND);
+        }
     }
 
     @DeleteMapping
@@ -151,7 +171,7 @@ public class PhotoController {
         m.put("photo_id", p.getId());
         m.put("type", p.getType().name());
         m.put("side", p.getSide().name());
-        m.put("url", baseUrl + "/uploads/" + p.getStorageKey());
+        m.put("url", baseUrl + "/api/photos/" + p.getId() + "/image");
         m.put("url_expires_at", "2099-12-31T23:59:59");
         m.put("created_at", KstTime.iso(p.getCreatedAt()));
         return m;

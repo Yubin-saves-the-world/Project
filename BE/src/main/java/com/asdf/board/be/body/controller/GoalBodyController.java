@@ -4,7 +4,7 @@ import com.asdf.board.be.body.entity.GoalBody;
 import com.asdf.board.be.body.entity.Photo;
 import com.asdf.board.be.body.repository.GoalBodyRepository;
 import com.asdf.board.be.body.repository.PhotoRepository;
-import com.asdf.board.be.community.service.PostImageStorage;
+import com.asdf.board.be.body.service.BodyPhotoStorage;
 import com.asdf.board.be.global.exception.ApiException;
 import com.asdf.board.be.global.exception.ErrorCode;
 import com.asdf.board.be.user.entity.User;
@@ -31,7 +31,7 @@ public class GoalBodyController {
     private final GoalBodyRepository goalBodyRepository;
     private final UserRepository userRepository;
     private final PhotoRepository photoRepository;
-    private final PostImageStorage storage;
+    private final BodyPhotoStorage storage;
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)

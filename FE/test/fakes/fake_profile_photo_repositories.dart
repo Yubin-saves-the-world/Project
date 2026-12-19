@@ -54,6 +54,14 @@ class FakePhotoRepository implements PhotoRepository {
     return PhotoPage(items, items.length);
   }
 
+  Uint8List? imageBytes;
+  final imageRequests = <int>[];
+  @override
+  Future<Uint8List> image(int id) async {
+    imageRequests.add(id);
+    return imageBytes ?? (throw StateError('파일을 불러오지 못했어요.'));
+  }
+
   @override
   Future<BodyPhoto> upload(
     Uint8List jpeg, {

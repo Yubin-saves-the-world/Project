@@ -210,6 +210,46 @@ void main() {
       model.dispose();
     });
   }
+  test('체형 사진은 로그인 토큰을 붙여 본인 전용 주소에서 받는다', () async {
+    http.Request? sent;
+    final tokens = MemoryTokenStore();
+    await tokens.write('token-1');
+    final api = ApiClient(
+      baseUrl: 'http://server.test',
+      tokenStore: tokens,
+      client: MockClient((request) async {
+        sent = request;
+        return http.Response.bytes([1, 2, 3], 200);
+      }),
+    );
+    addTearDown(api.dispose);
+    expect(await ServerPhotoRepository(api).image(7), [1, 2, 3]);
+    expect(sent!.url.path, '/api/photos/7/image');
+    expect(sent!.headers['Authorization'], 'Bearer token-1');
+  });
+
+  testWidgets('사진을 못 받으면 그 사진만 다시 불러올 수 있다', (tester) async {
+    final repo = FakePhotoRepository()..items = [testPhoto(1)];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PhotoManagementPage(
+          repository: repo,
+          picker: FakePhotoPicker(),
+          preparer: FakePhotoPreparer(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    repo.imageBytes = base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+    );
+    await tester.tap(find.byTooltip('사진 다시 불러오기'));
+    await tester.pumpAndSettle();
+    expect(repo.imageRequests, [1, 1]);
+    expect(find.byTooltip('사진 다시 불러오기'), findsNothing);
+    expect(find.byType(Image), findsOneWidget);
+  });
+
   testWidgets('작은 화면·큰 글꼴에서 목록 오류 재시도와 삭제 취소를 지원한다', (tester) async {
     tester.view.physicalSize = const Size(320, 640);
     tester.view.devicePixelRatio = 1;

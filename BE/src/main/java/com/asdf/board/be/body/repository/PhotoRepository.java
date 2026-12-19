@@ -14,6 +14,9 @@ public interface PhotoRepository extends JpaRepository<Photo, Long> {
 
     List<Photo> findByUserIdAndType(Long userId, Photo.Type type);
 
+    @Query("select p.storageKey from Photo p")
+    List<String> findStorageKeys();
+
     @BulkWrite
     @Query("delete from Photo p where p.id = :id")
     void deleteRow(@Param("id") Long id);

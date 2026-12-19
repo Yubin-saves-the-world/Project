@@ -1,6 +1,7 @@
 import '../../../../ui/core/widgets/action_controls.dart';
 import '../../../../ui/core/widgets/app_icon.dart';
 import 'dart:async';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import '../../../../core/media/image_picker_service.dart';
 import '../../../../ui/core/theme/app_colors.dart';
@@ -160,13 +161,22 @@ class _PhotoManagementPageState extends State<PhotoManagementPage>
                 ? Image.memory(
                     photo.previewBytes!,
                     fit: BoxFit.cover,
-                    errorBuilder: (_, e, s) => _imageError(),
+                    errorBuilder: (_, e, s) => _imageError(photo.id),
                   )
-                : Image.network(
-                    photo.url,
-                    key: ValueKey(photo.url),
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, e, s) => _imageError(),
+                : FutureBuilder<Uint8List>(
+                    key: ValueKey(photo.id),
+                    future: _images[photo.id] ??= widget.repository.image(
+                      photo.id,
+                    ),
+                    builder: (_, snapshot) => snapshot.hasError
+                        ? _imageError(photo.id)
+                        : snapshot.hasData
+                        ? Image.memory(
+                            snapshot.data!,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, e, s) => _imageError(photo.id),
+                          )
+                        : const SizedBox.expand(),
                   ),
           ),
           Positioned(
@@ -205,10 +215,13 @@ class _PhotoManagementPageState extends State<PhotoManagementPage>
       ),
     ),
   );
-  Widget _imageError() => Center(
+  final _images = <int, Future<Uint8List>>{};
+  Widget _imageError(int id) => Center(
     child: IconButton(
-      tooltip: '사진 주소 새로고침',
-      onPressed: model.busy ? null : model.load,
+      tooltip: '사진 다시 불러오기',
+      onPressed: model.busy ? null : () => setState(() {
+        _images.remove(id);
+      }),
       icon: const AppIcon(Icons.refresh_rounded, color: AppColors.muted),
     ),
   );
