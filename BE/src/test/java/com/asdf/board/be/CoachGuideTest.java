@@ -6,6 +6,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.util.List;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 class CoachGuideTest {
@@ -41,6 +43,14 @@ class CoachGuideTest {
             "케틀벨 스윙 어떻게 해?, 정확히 몰라",
             "레그 컬 자세 알려줘, 정확히 몰라",
             "잠 못 잤는데 운동해도 돼?, 가볍게만",
+            "전완근을 키울 때 도움이 되는 운동에는 뭐가 있어, 리스트 컬",
+            "종아리를 키울 수 있는 운동, 카프 레이즈",
+            "복근을 만들 수 있는 운동, 크런치",
+            "등을 키우는 운동, 랫 풀다운",
+            "추천하는 홈트, '바디웨이트 스쿼트, 푸시업, 플랭크'",
+            "추천하는 맨몸운동, '바디웨이트 스쿼트, 푸시업, 플랭크'",
+            "운동 추천해줘, 부위를 말하면",
+            "카프 레이즈 자세 알려줘, 뒤꿈치를 끝까지",
             "근육통 있는데 운동해도 돼?, 다른 부위"})
     void 질문에_맞는_설명을_준다(String question, String expected) {
         assertThat(CoachGuide.answer(question)).hasValueSatisfying(a -> assertThat(a).contains(expected));
@@ -50,9 +60,18 @@ class CoachGuideTest {
     @ValueSource(strings = {
             "스쿼트 하기 싫어", "오늘 스쿼트 몇 세트 했어?", "지난주 벤치프레스 기록 알려줘", "오늘 루틴 어떻게 해?",
             "단백질 보충제 먹어도 돼?", "몸무게 언제 늘려?", "숨이 안 쉬어져", "고마워", "수학 숙제 풀어줘",
-            "친구랑 싸웠는데 어떻게 해?", "자세 교정 프로그램 알려줘", ""})
+            "친구랑 싸웠는데 어떻게 해?", "오늘 하체 운동 해도 돼?", "기다리는 중이야", "자세 교정 프로그램 알려줘", ""})
     void 설명할_질문이_아니면_답하지_않는다(String question) {
         assertThat(CoachGuide.answer(question)).isEmpty();
+    }
+
+    @Test
+    void 계획을_물을_때만_루틴을_읽는다() {
+        assertThat(CoachGuide.planDay("오늘의 운동플랜")).contains(0);
+        assertThat(CoachGuide.planDay("내일 루틴 뭐야?")).contains(1);
+        assertThat(CoachGuide.planDay("오늘 운동 너무 힘들었어 내일 플랜은 쉬고싶어")).isEmpty();
+        assertThat(CoachGuide.planDay("오늘 어깨 운동 뭐 해?")).isEmpty();
+        assertThat(CoachGuide.plan(0, List.of("푸시업 3세트 10회"))).contains("오늘 루틴은 푸시업 3세트 10회");
     }
 
     @Test

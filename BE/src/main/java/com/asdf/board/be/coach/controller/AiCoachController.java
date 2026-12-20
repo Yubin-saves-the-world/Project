@@ -90,6 +90,7 @@ public class AiCoachController {
         List<AiChatMessage> history = recent(chatRepository.findTop10ByUser_IdOrderByCreatedAtDescIdDesc(userId));
         String reply = CoachPrompt.fixedReply(content)
                 .or(() -> records(userId, today()).answer(content))
+                .or(() -> CoachGuide.planDay(content).map(day -> CoachGuide.plan(day, routineItems(userId, today().plusDays(day)))))
                 .or(() -> CoachGuide.answer(content))
                 .orElseGet(() -> askCoach(history, userId, content));
 
@@ -190,13 +191,19 @@ public class AiCoachController {
         sb.append(records.summary());
         Optional<Routine> routine = routineRepository.findByUserIdAndScheduledDate(userId, today);
         routine.ifPresent(r -> {
-            List<String> names = routineItemRepository.findByRoutineIdOrderByOrderNoAsc(r.getId()).stream()
-                    .map(it -> it.getExercise().getName() + " " + it.getTargetSets() + "세트 " + it.getTargetReps() + "회").toList();
+            List<String> names = routineItems(userId, today);
             sb.append("- 오늘 루틴: ").append(r.getTitle()).append(" (").append(String.join(", ", names)).append(")\n");
         });
         sb.append(completedTodaySummary(userId, today));
         sb.append(pastSummary(userId, today));
         return sb.toString();
+    }
+
+    private List<String> routineItems(Long userId, LocalDate date) {
+        return routineRepository.findByUserIdAndScheduledDate(userId, date)
+                .map(r -> routineItemRepository.findByRoutineIdOrderByOrderNoAsc(r.getId()).stream()
+                        .map(it -> it.getExercise().getName() + " " + it.getTargetSets() + "세트 " + it.getTargetReps() + "회").toList())
+                .orElse(List.of());
     }
 
     private LocalDate today() {

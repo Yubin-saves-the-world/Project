@@ -53,7 +53,7 @@ void main() {
 
   testWidgets('통증 이야기 뒤의 답변에는 걱정하는 까냥이 붙는다', (tester) async {
     final api = await _client([
-      _msg(1, 'user', '어깨가 너무 아파'),
+      _msg(1, 'user', '오늘 해봤는데 너무 아팠어'),
       _msg(2, 'assistant', '운동을 멈추고 쉬세요.'),
     ]);
     await tester.pumpWidget(MaterialApp(home: AiCoachPage(api: api)));

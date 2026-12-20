@@ -31,6 +31,8 @@ public final class CoachGuide {
             entry("숄더프레스|오버헤드프레스|밀리터리프레스", "배와 엉덩이에 힘줘서 허리가 젖혀지지 않게 해. 어깨 높이에서 머리 위로 밀고 천천히 내려. …허리가 꺾이면 무게부터 줄여."),
             entry("레터럴레이즈|래터럴레이즈|사레레", "팔꿈치를 살짝 굽히고 어깨 높이까지만 올려. 어깨를 으쓱하지 말고 천천히 내려. …가벼운 무게로 해. 반동 쓰면 소용없어."),
             entry("(덤벨|해머|바벨|이두)컬", "팔꿈치는 옆구리에 고정하고 팔뚝만 움직여서 올려. 내릴 때는 천천히. …허리 튕겨서 올리는 건 세트로 안 쳐."),
+            entry("카프레이즈|카프레이스", "발 앞쪽으로 서서 뒤꿈치를 끝까지 올리고, 위에서 잠깐 멈췄다가 천천히 내려. 벽이나 기둥 잡고 해. …반동으로 튕기면 종아리가 놀아."),
+            entry("리스트컬|손목컬", "팔뚝을 벤치나 허벅지에 올려 고정하고 손목만 천천히 말아 올렸다 내려. …가벼운 무게로 해. 손목은 욕심낼 데가 아니야."),
             entry("푸시다운|푸쉬다운|삼두", "팔꿈치를 옆구리에 붙여 고정하고 아래로 눌러 팔을 펴. 돌아올 때 팔꿈치가 앞으로 따라가지 않게 천천히. …어깨로 누르지 마."),
             entry("플랭크", "팔꿈치는 어깨 바로 아래, 머리부터 발끝까지 일직선. 배와 엉덩이에 힘줘야 허리가 안 처져. …허리가 내려가면 거기서 끊고 쉬어. 짧게 여러 번이 나아."),
             entry("크런치|윗몸", "목을 당기지 말고 배를 말아서 날개뼈가 뜰 만큼만 올라와. 내려갈 때도 천천히 버텨. …손은 머리 받치는 용이야. 잡아당기는 거 아니야."),
@@ -50,30 +52,45 @@ public final class CoachGuide {
             entry("운동(끝나고|끝나면|후에|하고나서)(뭐|무엇|어떻게)|마무리운동|쿨다운", "5분쯤 천천히 걸어서 숨 고르고, 쓴 부위를 가볍게 늘려. 물 마시고 밥도 챙겨. …그리고 기록 남겨. 안 남기면 나는 몰라."),
             entry("(숨|호흡).*(어떻게|방법|쉬는법|언제)", "힘쓸 때 내쉬고, 돌아올 때 들이마셔. 스쿼트면 내려가며 들이마시고 올라오며 내쉬는 거야. …숨 참지 마. 세는 건 내가 할게."));
 
-    private static final Pattern RECOMMEND = Pattern.compile("추천|뭐해|뭐하|뭐할|뭘해|뭘하|무슨운동|어떤운동|운동뭐|할만한|대신|대체");
-    private static final Pattern NO_EQUIPMENT = Pattern.compile("집에서|홈트|맨몸|기구없|기구가없|도구없|장비없");
+    private static final Pattern RECOMMEND = Pattern.compile("추천|뭐해|뭐하|뭐할|뭘해|뭘하|무슨운동|어떤운동|운동뭐|할만한|대신|대체|운동");
+    private static final Pattern GENERAL = Pattern.compile("운동추천|추천.*운동|운동.*추천|운동뭐해|운동뭐하|뭘해야|무슨운동|어떤운동|홈트|맨몸운동");
+    private static final Pattern NOT_RECOMMEND = Pattern.compile("해도돼|해도되|해도괜찮|왜|얼마나|언제|몇|효과");
+    private static final Pattern PLAN = Pattern.compile("플랜|계획|일정|루틴|운동뭐해|운동뭐하|뭐해야|무슨운동");
+    private static final Pattern NOT_PLAN = Pattern.compile("했|쉬|힘들|싫|귀찮|바꿔|바꾸|어떻게|추천");
+    private static final Pattern NO_EQUIPMENT = Pattern.compile("집에서|홈트|홈트레이닝|맨몸|기구없|기구가없|도구없|장비없");
 
     private record Part(Pattern pattern, String withEquipment, String bodyweight) {}
 
     private static final List<Part> PARTS = List.of(
+            new Part(Pattern.compile("전완|팔뚝|악력|손목힘"),
+                    "전완이면 해머 컬이랑 리스트 컬이 좋아. 해머 컬은 앱에 있고, 리스트 컬은 가벼운 덤벨로 해.",
+                    "전완은 맨몸보다 덤벨이 나아. 없으면 물병 들고 리스트 컬 해. 3세트만."),
+            new Part(Pattern.compile("종아리|카프"),
+                    "종아리면 카프 레이즈야. 서서 뒤꿈치를 올렸다 천천히 내려. 12~15회씩 3세트.",
+                    "종아리면 카프 레이즈야. 맨몸으로 돼. 벽 잡고 뒤꿈치를 올렸다 천천히 내려. 12~15회씩 3세트."),
             new Part(Pattern.compile("가슴|벤치프레스|푸시업|체스트"),
                     "가슴이면 푸시업, 덤벨 벤치프레스, 체스트 프레스 머신이 있어. 처음이면 푸시업이나 머신부터 해.",
                     "가슴이면 푸시업 해. 힘들면 무릎 대고, 쉬우면 천천히 내려가. 3세트만."),
-            new Part(Pattern.compile("하체|다리|허벅지|엉덩이|스쿼트|레그프레스|런지"),
+            new Part(Pattern.compile("하체|(?<!기)다리|허벅지|엉덩이|스쿼트|레그프레스|런지"),
                     "하체면 바디웨이트 스쿼트, 고블릿 스쿼트, 레그 프레스가 있어. 처음이면 맨몸 스쿼트로 자세부터 잡아.",
                     "하체면 바디웨이트 스쿼트 해. 익숙해지면 런지도 섞어. 3세트만."),
             new Part(Pattern.compile("어깨|숄더"),
                     "어깨면 숄더 프레스 머신, 덤벨 숄더 프레스, 사이드 레터럴 레이즈가 있어. 처음이면 머신부터 해.",
                     "맨몸 어깨 운동은 앱에 따로 없어. 푸시업이 어깨도 같이 써. 그거 3세트 해."),
-            new Part(Pattern.compile("등운동|등은|광배|랫풀다운|턱걸이|로우"),
+            new Part(Pattern.compile("등(운동|은|을|이|근육|도)|광배|랫풀다운|턱걸이|로우"),
                     "등이면 랫 풀다운, 시티드 로우, 덤벨 로우가 있어. 처음이면 머신인 랫 풀다운부터 해.",
                     "맨몸 등 운동은 앱에 따로 없어. 덤벨 하나 있으면 덤벨 로우 해. 없으면 오늘은 플랭크로 코어나 잡아."),
-            new Part(Pattern.compile("팔운동|팔은|이두|삼두"),
+            new Part(Pattern.compile("팔(?!꿈치|굽혀)|이두|삼두"),
                     "팔이면 덤벨 컬, 해머 컬, 트라이셉스 푸시다운이 있어. 앞쪽 하나, 뒤쪽 하나 골라.",
                     "맨몸 팔 운동이면 벤치 딥스 해. 흔들리지 않는 의자나 벤치로. 3세트만."),
             new Part(Pattern.compile("복근|코어|뱃살|복부|배운동|플랭크|크런치"),
                     "코어면 플랭크, 크런치, 레그 레이즈가 있어. 처음이면 플랭크부터 짧게 해.",
                     "코어면 플랭크, 크런치, 레그 레이즈 다 맨몸으로 돼. 플랭크부터 짧게 해."));
+
+    private static final String GENERAL_WITH_EQUIPMENT =
+            "하체는 고블릿 스쿼트, 가슴은 체스트 프레스 머신, 등은 랫 풀다운. 이 셋이면 전신이야. 10회씩 3세트. …부위를 말하면 더 골라 줄게.";
+    private static final String GENERAL_BODYWEIGHT =
+            "맨몸이면 바디웨이트 스쿼트, 푸시업, 플랭크. 이 셋이면 전신이야. 스쿼트랑 푸시업은 10회씩, 플랭크는 버틸 만큼, 3세트. …기구 없다는 핑계는 끝났네.";
 
     private static final String PART_TAIL = " …고르는 데 시간 쓰지 말고 하나 시작해.";
 
@@ -98,9 +115,34 @@ public final class CoachGuide {
     }
 
     private static Optional<String> recommend(String text) {
-        if (!RECOMMEND.matcher(text).find()) return Optional.empty();
-        return PARTS.stream().filter(p -> p.pattern().matcher(text).find()).findFirst()
-                .map(p -> (NO_EQUIPMENT.matcher(text).find() ? p.bodyweight() : p.withEquipment()) + PART_TAIL);
+        if (NOT_RECOMMEND.matcher(text).find()) return Optional.empty();
+        boolean bodyweight = NO_EQUIPMENT.matcher(text).find();
+        Optional<Part> part = part(text);
+        if (part.isPresent() && RECOMMEND.matcher(text).find()) {
+            return part.map(p -> (bodyweight ? p.bodyweight() : p.withEquipment()) + PART_TAIL);
+        }
+        if (part.isPresent() || !GENERAL.matcher(text).find()) return Optional.empty();
+        return Optional.of(bodyweight ? GENERAL_BODYWEIGHT : GENERAL_WITH_EQUIPMENT);
+    }
+
+    private static Optional<Part> part(String text) {
+        return PARTS.stream().filter(p -> p.pattern().matcher(text).find()).findFirst();
+    }
+
+    public static Optional<Integer> planDay(String question) {
+        String text = compact(question);
+        boolean tomorrow = text.contains("내일");
+        if (!tomorrow && !text.contains("오늘")) return Optional.empty();
+        if (!PLAN.matcher(text).find() || NOT_PLAN.matcher(text).find() || part(text).isPresent()) return Optional.empty();
+        return Optional.of(tomorrow ? 1 : 0);
+    }
+
+    public static String plan(int day, List<String> items) {
+        String when = day == 0 ? "오늘" : "내일";
+        if (items.isEmpty()) {
+            return when + " 루틴은 비어 있어. 홈에서 '직접 일정 만들기'로 하나 넣어. …뭐 할지 모르겠으면 부위를 말해 봐. 골라 줄게.";
+        }
+        return when + " 루틴은 " + String.join(", ", items) + "이야. …적힌 순서대로 해. 고민할 시간에 한 세트 끝나.";
     }
 
     public static String facts(String question) {

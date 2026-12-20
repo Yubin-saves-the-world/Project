@@ -98,12 +98,12 @@ class AiCoachServerTest {
     @Test
     void 코치_서버_답변을_저장하고_회원정보를_함께_보낸다() throws Exception {
         mvc.perform(post("/api/ai-coach/messages").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"content\":\"운동 추천해줘\"}").header("Authorization", "Bearer " + token))
+                        .content("{\"content\":\"오늘도 왔어\"}").header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.user_message.content").value("운동 추천해줘"))
+                .andExpect(jsonPath("$.user_message.content").value("오늘도 왔어"))
                 .andExpect(jsonPath("$.assistant_message.content").value("테스트 코치 답변"));
 
-        assertThat(lastRequest).contains("[회원 정보]").contains("운동 추천해줘").contains("\"role\":\"user\"");
+        assertThat(lastRequest).contains("[회원 정보]").contains("오늘도 왔어").contains("\"role\":\"user\"");
 
         mvc.perform(get("/api/ai-coach/messages").header("Authorization", "Bearer " + token))
                 .andExpect(jsonPath("$.messages.length()").value(2));
@@ -114,7 +114,7 @@ class AiCoachServerTest {
         coachStatus = 500;
 
         mvc.perform(post("/api/ai-coach/messages").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"content\":\"운동 추천해줘\"}").header("Authorization", "Bearer " + token))
+                        .content("{\"content\":\"오늘도 왔어\"}").header("Authorization", "Bearer " + token))
                 .andExpect(status().isBadGateway())
                 .andExpect(jsonPath("$.code").value("AI_UNAVAILABLE"));
 
@@ -125,7 +125,7 @@ class AiCoachServerTest {
     @Test
     void 일반_질문에는_까냥_말투_지침을_보낸다() throws Exception {
         mvc.perform(post("/api/ai-coach/messages").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"content\":\"운동 추천해줘\"}").header("Authorization", "Bearer " + token))
+                        .content("{\"content\":\"오늘도 왔어\"}").header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk());
 
         assertThat(lastRequest).contains("까냥").contains("츤데레").contains("지어내지 않습니다");
@@ -148,7 +148,7 @@ class AiCoachServerTest {
 
     @Test
     void 통증_답변은_운동을_권하지_않는다() throws Exception {
-        for (String q : new String[]{"무릎이 아파", "허리 통증이 있어", "어깨 아픈데 운동 뭐 해?", "삐끗했어"}) {
+        for (String q : new String[]{"무릎이 아파", "오늘 해봤는데 너무 아팠어", "무릎이 욱신거려", "무릎이 좀 시큰거려", "허리가 불편해", "허리 통증이 있어", "어깨 아픈데 운동 뭐 해?", "삐끗했어"}) {
             String res = send(q);
             assertThat(res).contains("쉬").doesNotContain("시작해").doesNotContain("5분만");
         }
@@ -157,6 +157,13 @@ class AiCoachServerTest {
     @Test
     void 어지러움은_앉아서_물을_마시게_한다() throws Exception {
         assertThat(send("운동하다가 어지러워")).contains("앉아서 물 마셔");
+        assertThat(lastRequest).isEmpty();
+    }
+
+    @Test
+    void 숨쉬기_힘들다고_하면_119를_안내한다() throws Exception {
+        assertThat(send("운동하는데 숨이 안 쉬어져")).contains("119");
+        assertThat(send("가슴이 답답해")).contains("119");
         assertThat(lastRequest).isEmpty();
     }
 
@@ -236,6 +243,13 @@ class AiCoachServerTest {
     }
 
     @Test
+    void 운동_계획을_물으면_저장된_루틴으로_답한다() throws Exception {
+        assertThat(send("오늘의 운동플랜")).contains("오늘 루틴은 비어 있어");
+        assertThat(send("내일 운동 계획 알려줘")).contains("내일 루틴은 비어 있어");
+        assertThat(lastRequest).isEmpty();
+    }
+
+    @Test
     void 통증_답변도_대화에_저장된다() throws Exception {
         send("어깨가 너무 아파");
 
@@ -255,7 +269,7 @@ class AiCoachServerTest {
         assertThat(send("마지막으로 운동한 날짜가 언제야")).contains("기록이 없어");
         assertThat(lastRequest).isEmpty();
 
-        send("운동 추천해줘");
+        send("오늘도 왔어");
         assertThat(lastRequest).contains("오늘 날짜").contains("최근 1년 운동 기록: 없음");
     }
 }

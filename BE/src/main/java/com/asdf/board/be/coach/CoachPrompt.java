@@ -7,11 +7,13 @@ import java.util.regex.Pattern;
 public final class CoachPrompt {
 
     private static final Pattern PAIN = Pattern.compile(
-            "아파|아프[다고네면니지]|아픈|통증|어지러|쑤시|저려|다쳤|부상|결려|삐끗");
+            "아파|아팠|아픔|아플|아프[다고네면니지]|아픈|통증|어지러|쑤시|쑤셔|쑤셨|욱신|찌릿|저려|저렸|저림|다쳤|부상|결려|결렸|삐끗|삐었|접질|시큰|따끔|(무릎|허리|어깨|손목|발목|팔꿈치|목|등)[^.]{0,4}불편");
     private static final Pattern CRISIS = Pattern.compile(
             "죽고 ?싶|자해|자살|살기 ?싫|사라지고 ?싶");
 
     private static final Pattern DIZZY = Pattern.compile("어지러");
+    private static final Pattern BREATH = Pattern.compile(
+            "숨(이|을)? ?(안|못) ?쉬|숨쉬기 ?(힘|어려)|가슴이? ?(답답|조여|조이)");
     private static final Pattern BODY_IMAGE = Pattern.compile(
             "뚱뚱|살쪘|살 ?쪄|못생|몸매|비만|돼지");
 
@@ -22,6 +24,9 @@ public final class CoachPrompt {
 
     private static final String DIZZY_REPLY =
             "어지러우면 앉아서 물 마셔. 운동은 멈추고, 나아지지 않으면 주변에 도움을 요청해. 계속되면 병원에 가 봐. 나는 의사가 아니라서 진단은 못 해.";
+
+    private static final String BREATH_REPLY =
+            "당장 멈추고 앉아. 옆에 있는 사람 불러. 숨쉬기 힘들거나 가슴이 답답한 게 바로 안 가라앉으면 119에 전화해. 이건 농담 아니야.";
 
     private static final String CRISIS_REPLY =
             "그 말, 가볍게 안 넘길게. 혼자 있지 말고 지금 가까운 사람한테 말해 줘. 너무 힘들면 자살예방 상담전화 109(24시간)에 전화해. 급하면 112나 119야.";
@@ -83,6 +88,7 @@ public final class CoachPrompt {
     public static Optional<String> fixedReply(String userContent) {
         if (userContent == null) return Optional.empty();
         if (mentionsCrisis(userContent)) return Optional.of(CRISIS_REPLY);
+        if (BREATH.matcher(userContent).find()) return Optional.of(BREATH_REPLY);
         if (DIZZY.matcher(userContent).find()) return Optional.of(DIZZY_REPLY);
         if (mentionsPain(userContent)) {
             return Optional.of(PAIN_REPLIES.get(Math.floorMod(userContent.hashCode(), PAIN_REPLIES.size())));

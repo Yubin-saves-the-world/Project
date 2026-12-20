@@ -216,6 +216,6 @@ abstract final class KkanyangLines {
   static void reset() => _counters.clear();
 }
 
-final RegExp _painWords = RegExp(r'아파|아프[다고네면니지]|아픈|통증|어지러|쑤시|저려|다쳤|부상|결려|삐끗');
+final RegExp _painWords = RegExp(r'아파|아팠|아픔|아플|아프[다고네면니지]|아픈|통증|어지러|쑤시|쑤셔|쑤셨|욱신|찌릿|저려|저렸|저림|다쳤|부상|결려|결렸|삐끗|삐었|접질|시큰|따끔|(무릎|허리|어깨|손목|발목|팔꿈치|목|등)[^.]{0,4}불편');
 
 bool mentionsPain(String text) => _painWords.hasMatch(text);
