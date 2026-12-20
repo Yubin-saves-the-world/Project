@@ -1,5 +1,7 @@
 package com.asdf.board.be;
 
+import com.asdf.board.be.coach.entity.AiChatMessage;
+import com.asdf.board.be.coach.repository.AiChatMessageRepository;
 import com.asdf.board.be.global.security.TokenService;
 import com.asdf.board.be.support.TestMailConfig;
 import com.asdf.board.be.user.entity.User;
@@ -40,13 +42,18 @@ class AiCoachServerTest {
     private static final HttpServer COACH = startCoach();
     private static volatile int coachStatus = 200;
     private static volatile String lastRequest = "";
+    private static volatile String nextReply = "테스트 코치 답변";
+    private static volatile int calls = 0;
 
     private static HttpServer startCoach() {
         try {
             HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
             server.createContext("/v1/chat", exchange -> {
+                calls++;
+                String reply = nextReply;
+                nextReply = "테스트 코치 답변";
                 lastRequest = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
-                byte[] body = (coachStatus == 200 ? "{\"reply\":\"테스트 코치 답변\"}" : "{}").getBytes(StandardCharsets.UTF_8);
+                byte[] body = (coachStatus == 200 ? "{\"reply\":\"" + reply + "\"}" : "{}").getBytes(StandardCharsets.UTF_8);
                 exchange.getResponseHeaders().add("Content-Type", "application/json");
                 exchange.sendResponseHeaders(coachStatus, body.length);
                 exchange.getResponseBody().write(body);
@@ -71,6 +78,7 @@ class AiCoachServerTest {
 
     @Autowired MockMvc mvc;
     @Autowired UserRepository userRepository;
+    @Autowired AiChatMessageRepository chatRepository;
     @Autowired PasswordEncoder passwordEncoder;
     @Autowired TokenService tokenService;
 
@@ -80,6 +88,8 @@ class AiCoachServerTest {
     void setUp() {
         coachStatus = 200;
         lastRequest = "";
+        nextReply = "테스트 코치 답변";
+        calls = 0;
         User user = userRepository.save(User.builder().email("coach@vitality.dev")
                 .passwordHash(passwordEncoder.encode("test1234")).nickname("CoachUser").role(User.Role.user).build());
         token = tokenService.issue(user).value();
@@ -191,6 +201,38 @@ class AiCoachServerTest {
     @Test
     void 자세를_물어도_아프다고_하면_쉬라고_한다() throws Exception {
         assertThat(send("스쿼트 자세 하면 무릎이 아파")).contains("병원");
+    }
+
+    @Test
+    void 존댓말_답변이_오면_한_번_다시_묻는다() throws Exception {
+        nextReply = "아침이 좋아요! 해 보세요.";
+
+        assertThat(send("운동은 아침이 좋아 저녁이 좋아?")).contains("테스트 코치 답변").doesNotContain("좋아요");
+        assertThat(calls).isEqualTo(2);
+    }
+
+    @Test
+    void 예전_존댓말_답변은_모델에_보내지_않는다() throws Exception {
+        User user = userRepository.findByEmail("coach@vitality.dev").orElseThrow();
+        chatRepository.save(AiChatMessage.builder().user(user).role(AiChatMessage.Role.user).content("너무 힘들었어").build());
+        chatRepository.save(AiChatMessage.builder().user(user).role(AiChatMessage.Role.assistant).content("내일은 쉬어 보세요.").build());
+        chatRepository.save(AiChatMessage.builder().user(user).role(AiChatMessage.Role.assistant).content("내일도 와.").build());
+
+        send("고마워");
+
+        assertThat(lastRequest).contains("내일도 와.").doesNotContain("쉬어 보세요").doesNotContain("너무 힘들었어");
+    }
+
+    @Test
+    void 같은_시각에_저장된_대화도_질문_답변_순서로_준다() throws Exception {
+        send("고마워");
+        send("안녕");
+
+        mvc.perform(get("/api/ai-coach/messages").header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.messages[0].content").value("고마워"))
+                .andExpect(jsonPath("$.messages[1].role").value("assistant"))
+                .andExpect(jsonPath("$.messages[2].content").value("안녕"))
+                .andExpect(jsonPath("$.messages[3].role").value("assistant"));
     }
 
     @Test

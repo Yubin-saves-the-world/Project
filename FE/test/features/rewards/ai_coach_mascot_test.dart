@@ -48,7 +48,7 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
 
     expect(find.byType(KkanyangSaysTop), findsOneWidget);
-    expect(find.textContaining('체형, 운동, 건강에 대한'), findsOneWidget);
+    expect(find.textContaining('자세든 루틴이든 물어봐'), findsOneWidget);
   });
 
   testWidgets('통증 이야기 뒤의 답변에는 걱정하는 까냥이 붙는다', (tester) async {

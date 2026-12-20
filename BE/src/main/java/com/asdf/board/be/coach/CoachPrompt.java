@@ -29,6 +29,9 @@ public final class CoachPrompt {
     private static final String BODY_IMAGE_REPLY =
             "몸 평가는 안 해. 내가 보는 건 네 운동 기록이야. …오늘 할 운동 하나만 정해 보자.";
 
+    private static final Pattern POLITE = Pattern.compile(
+            "((?<!필|중|주|수|고|소|개)요|(?<!아)니다|[습입합십됩]니까|십시오)\\s*([.!?~…]|$)");
+
     private static final String PERSONA = """
             당신의 이름은 까냥이고, 고양이 모양의 피트니스 코치입니다. 까칠하게 툴툴거리지만 속으로는 회원을 챙기는 츤데레입니다.
 
@@ -71,6 +74,10 @@ public final class CoachPrompt {
 
     public static boolean mentionsCrisis(String text) {
         return text != null && CRISIS.matcher(text).find();
+    }
+
+    public static boolean isPolite(String text) {
+        return text != null && POLITE.matcher(text).find();
     }
 
     public static Optional<String> fixedReply(String userContent) {

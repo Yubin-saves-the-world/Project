@@ -189,7 +189,7 @@ class _AiCoachPageState extends State<AiCoachPage> {
               KkanyangSaysTop(line: _firstLine, height: 150),
               const SizedBox(height: 18),
               Text(
-                '체형, 운동, 건강에 대한 맞춤형 조언을 드려요.',
+                '자세든 루틴이든 물어봐. …아는 건 알려 줄게.',
                 style: TextStyle(fontSize: 13, color: colors.onSurface.withValues(alpha: 0.5)),
                 textAlign: TextAlign.center,
               ),

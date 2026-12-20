@@ -76,7 +76,7 @@ public class AiCoachController {
     @GetMapping("/messages")
     public Map<String, Object> getMessages(@AuthenticationPrincipal Jwt jwt) {
         Long userId = Long.valueOf(jwt.getSubject());
-        return Map.of("messages", recent(chatRepository.findTop20ByUser_IdOrderByCreatedAtDesc(userId)).stream().map(this::toMap).toList());
+        return Map.of("messages", recent(chatRepository.findTop20ByUser_IdOrderByCreatedAtDescIdDesc(userId)).stream().map(this::toMap).toList());
     }
 
     @PostMapping("/messages")
@@ -87,7 +87,7 @@ public class AiCoachController {
         if (content == null || content.isBlank()) throw new ApiException(ErrorCode.VALIDATION_FAILED);
         if (content.length() > 500) throw new ApiException(ErrorCode.VALIDATION_FAILED);
 
-        List<AiChatMessage> history = recent(chatRepository.findTop10ByUser_IdOrderByCreatedAtDesc(userId));
+        List<AiChatMessage> history = recent(chatRepository.findTop10ByUser_IdOrderByCreatedAtDescIdDesc(userId));
         String reply = CoachPrompt.fixedReply(content)
                 .or(() -> records(userId, today()).answer(content))
                 .or(() -> CoachGuide.answer(content))
@@ -118,7 +118,6 @@ public class AiCoachController {
         return ordered;
     }
 
-    @SuppressWarnings("unchecked")
     private String askCoach(List<AiChatMessage> history, Long userId, String userContent) {
         if (coachServerUrl == null || coachServerUrl.isBlank()) {
             log.warn("Coach server is not configured (vitality.coach.server-url)");
@@ -126,6 +125,10 @@ public class AiCoachController {
         }
         List<Map<String, String>> messages = new ArrayList<>();
         for (AiChatMessage m : history) {
+            if (m.getRole() == AiChatMessage.Role.assistant && CoachPrompt.isPolite(m.getContent())) {
+                if (!messages.isEmpty() && "user".equals(messages.getLast().get("role"))) messages.removeLast();
+                continue;
+            }
             messages.add(Map.of("role", m.getRole().name(), "content", m.getContent()));
         }
         messages.add(Map.of("role", "user", "content", userContent));
@@ -135,14 +138,21 @@ public class AiCoachController {
         request.put("messages", messages);
 
         try {
-            Map<String, Object> response = restTemplate.postForObject(coachServerUrl + "/v1/chat", request, Map.class);
-            Object reply = response != null ? response.get("reply") : null;
-            if (!(reply instanceof String text) || text.isBlank()) throw new IllegalStateException("empty reply");
-            return text;
+            String reply = requestReply(request);
+            if (!CoachPrompt.isPolite(reply)) return reply;
+            request.put("messages", List.of(Map.of("role", "user", "content", userContent)));
+            return requestReply(request);
         } catch (Exception e) {
             log.warn("Coach server call failed: {}", e.getMessage());
             throw new ApiException(ErrorCode.AI_UNAVAILABLE);
         }
+    }
+
+    private String requestReply(Map<String, Object> request) {
+        Map<?, ?> response = restTemplate.postForObject(coachServerUrl + "/v1/chat", request, Map.class);
+        Object reply = response != null ? response.get("reply") : null;
+        if (!(reply instanceof String text) || text.isBlank()) throw new IllegalStateException("empty reply");
+        return text;
     }
 
     private String buildMemberContext(Long userId) {
