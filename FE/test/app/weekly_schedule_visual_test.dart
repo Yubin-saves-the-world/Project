@@ -5,6 +5,7 @@ import 'package:fe/features/home/presentation/pages/home_page.dart';
 import 'package:fe/features/home/presentation/pages/weekly_routine_editor.dart';
 import 'package:fe/ui/core/theme/app_theme.dart';
 import '../fakes/fake_home_repository.dart';
+import '../support/load_images.dart';
 
 void main() {
   setUpAll(() async {
@@ -36,6 +37,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await loadImages(tester);
     await expectLater(
       find.byType(MaterialApp),
       matchesGoldenFile(

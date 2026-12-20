@@ -10,6 +10,7 @@ import 'package:fe/app/shell/app_bottom_nav.dart';
 import 'package:fe/features/auth/data/models/onboarding_progress.dart';
 import '../fakes/fake_onboarding_repository.dart';
 import '../fakes/fake_home_repository.dart';
+import '../support/load_images.dart';
 
 void main() {
   setUpAll(() async {
@@ -106,6 +107,7 @@ void main() {
     expect(find.text('오늘의 루틴'), findsOneWidget);
     expect(find.text('예시'), findsNothing);
     expect(find.text('일정 수정'), findsOneWidget);
+    await loadImages(tester);
     await expectLater(
       find.byType(MaterialApp),
       matchesGoldenFile('../../docs/frontend-architecture/previews/home.png'),
