@@ -3,19 +3,9 @@ import '../../../core/network/api_contract.dart';
 import 'analysis_repository.dart';
 import 'models/body_analysis.dart';
 
-class ServerAnalysisRepository
-    implements AnalysisRepository, TextAnalysisRepository {
+class ServerAnalysisRepository implements AnalysisRepository {
   ServerAnalysisRepository(this.api);
   final ApiClient api;
-  @override
-  Future<AnalysisTicket> startText(String text) async =>
-      AnalysisTicket.fromJson(
-        (await api.send(
-          'POST',
-          ApiContract.textAnalysis,
-          body: {'text_input': text.trim()},
-        ))!,
-      );
   @override
   Future<AnalysisTicket> start({
     required int photoId,
@@ -28,6 +18,20 @@ class ServerAnalysisRepository
       body: {
         'photo_id': photoId,
         'side_photo_id': ?sidePhotoId,
+        'goal_body_id': ?goalId,
+      },
+    ))!,
+  );
+  @override
+  Future<AnalysisTicket> startText({
+    required String text,
+    int? goalId,
+  }) async => AnalysisTicket.fromJson(
+    (await api.send(
+      'POST',
+      ApiContract.textAnalysis,
+      body: {
+        'text': text,
         'goal_body_id': ?goalId,
       },
     ))!,

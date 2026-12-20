@@ -11,12 +11,14 @@ class ManagementPage extends StatelessWidget {
     this.actions,
     this.onBack,
     this.titleMaxLines,
+    this.showBack = true,
   });
   final String title;
   final int? titleMaxLines;
   final Widget body;
   final List<Widget>? actions;
   final VoidCallback? onBack;
+  final bool showBack;
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: AppColors.background,
@@ -28,11 +30,14 @@ class ManagementPage extends StatelessWidget {
         overflow: titleMaxLines == null ? null : TextOverflow.ellipsis,
         style: ReferenceStyle.text(20, 28, weight: FontWeight.w500),
       ),
-      leading: IconButton(
-        tooltip: '뒤로가기',
-        onPressed: onBack ?? () => Navigator.maybePop(context),
-        icon: const AppIcon(Icons.arrow_back_rounded),
-      ),
+      automaticallyImplyLeading: false,
+      leading: showBack && (onBack != null || (ModalRoute.of(context)?.canPop ?? false))
+          ? IconButton(
+              tooltip: '뒤로가기',
+              onPressed: onBack ?? () => Navigator.maybePop(context),
+              icon: const AppIcon(Icons.arrow_back_rounded),
+            )
+          : null,
       actions: actions,
     ),
     body: SafeArea(

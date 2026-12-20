@@ -229,4 +229,30 @@ void main() {
     expect(m.draft['target_reps'], 12);
     m.dispose();
   });
+  test('휴식 시간은 늘리고 줄일 수 있고 다음 세트에서 원래 목표로 돌아간다', () async {
+    final m = create(rest: 60);
+    await m.load();
+    expect(m.resting, false);
+    await m.adjustRest(30);
+    expect(m.restTotal, 60);
+    expect(await m.add(60, 10), true);
+    now = now.add(const Duration(seconds: 20));
+    await m.adjustRest(30);
+    expect(m.remaining, 70);
+    expect(m.restEndsAt, now.add(const Duration(seconds: 70)));
+    await m.adjustRest(-10);
+    expect(m.remaining, 60);
+    for (var i = 0; i < 20; i++) {
+      await m.adjustRest(-10);
+    }
+    expect(m.restTotal, 20);
+    expect(m.remaining, 0);
+    expect((await store.read(m.log!.id))['rest_extra'], -40);
+    await m.stopRest();
+    expect(m.resting, false);
+    expect(m.restEndsAt, isNull);
+    expect(await m.add(60, 10), true);
+    expect(m.restTotal, 60);
+    m.dispose();
+  });
 }

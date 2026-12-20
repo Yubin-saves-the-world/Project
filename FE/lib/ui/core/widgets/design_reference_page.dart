@@ -1,6 +1,7 @@
 import '../theme/app_colors.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 abstract final class ReferenceStyle {
@@ -219,10 +220,12 @@ class ReferenceButton extends StatelessWidget {
     super.key,
     required this.onPressed,
     this.busy = false,
+    this.icon,
   });
   final String label;
   final VoidCallback? onPressed;
   final bool busy;
+  final IconData? icon;
   @override
   Widget build(BuildContext context) => SizedBox(
     width: double.infinity,
@@ -230,7 +233,7 @@ class ReferenceButton extends StatelessWidget {
     child: FilledButton(
       style: FilledButton.styleFrom(
         backgroundColor: ReferenceStyle.blue,
-        disabledBackgroundColor: ReferenceStyle.blue.withValues(alpha: .4),
+        disabledBackgroundColor: busy ? ReferenceStyle.blue : AppColors.border,
         foregroundColor: Colors.white,
         padding: EdgeInsets.zero,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
@@ -245,14 +248,61 @@ class ReferenceButton extends StatelessWidget {
                 strokeWidth: 2,
               ),
             )
-          : Text(
-              label,
-              style: ReferenceStyle.text(
-                15,
-                23,
-                weight: FontWeight.w500,
-                color: Colors.white,
-              ),
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (icon != null) ...[
+                  Icon(icon, size: 20, color: onPressed == null ? AppColors.muted : Colors.white),
+                  const SizedBox(width: 6),
+                ],
+                Flexible(
+                  child: Text(
+                    label,
+                    style: ReferenceStyle.text(
+                      15,
+                      23,
+                      weight: FontWeight.w500,
+                      color: onPressed == null ? AppColors.muted : Colors.white,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+    ),
+  );
+}
+
+class ReferenceOutlineButton extends StatelessWidget {
+  const ReferenceOutlineButton(
+    this.label, {
+    super.key,
+    required this.onPressed,
+    this.icon,
+  });
+  final String label;
+  final VoidCallback? onPressed;
+  final IconData? icon;
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: double.infinity,
+    child: OutlinedButton(
+      style: OutlinedButton.styleFrom(
+        foregroundColor: ReferenceStyle.blue,
+        minimumSize: const Size.fromHeight(50),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        side: const BorderSide(color: ReferenceStyle.border),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      ),
+      onPressed: onPressed,
+      child: icon == null
+          ? Text(label, textAlign: TextAlign.center)
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 20),
+                const SizedBox(width: 6),
+                Flexible(child: Text(label, textAlign: TextAlign.center)),
+              ],
             ),
     ),
   );
@@ -276,7 +326,10 @@ class ReferenceField extends StatelessWidget {
     this.signup = false,
     this.autofillHints,
     this.errorText,
+    this.inputFormatters,
+    this.fieldKey,
   });
+  final Key? fieldKey;
   final String label, hint;
   final String? errorText;
   final TextEditingController controller;
@@ -287,6 +340,7 @@ class ReferenceField extends StatelessWidget {
   final Widget? suffix, labelTrailing;
   final TextInputAction action;
   final Iterable<String>? autofillHints;
+  final List<TextInputFormatter>? inputFormatters;
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
@@ -313,6 +367,7 @@ class ReferenceField extends StatelessWidget {
       ),
       const SizedBox(height: 8),
       TextFormField(
+        key: fieldKey,
         controller: controller,
         validator: validator,
         forceErrorText: errorText,
@@ -323,6 +378,7 @@ class ReferenceField extends StatelessWidget {
         enabled: enabled,
         textInputAction: action,
         autofillHints: autofillHints,
+        inputFormatters: inputFormatters,
         autocorrect: !obscure && keyboardType != TextInputType.emailAddress,
         enableSuggestions: !obscure,
         style: ReferenceStyle.text(14, 21),

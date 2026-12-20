@@ -1,4 +1,4 @@
-import '../../../../ui/core/widgets/action_controls.dart';
+import '../../../../ui/core/widgets/dialog_actions.dart';
 import '../../../goal_body/presentation/pages/goal_body_page.dart';
 import 'package:flutter/material.dart';
 import '../../../../ui/core/widgets/design_reference_page.dart';
@@ -90,18 +90,17 @@ class _AnalysisEntryPageState extends State<AnalysisEntryPage> {
               : goal.summary ?? '등록한 목표 체형과 비교할까요?',
         ),
         actions: [
-          if (goal?.status == AnalysisStatus.done)
-            AppDialogActions(
-              cancelLabel: '목표 없이 분석',
-              actionLabel: '이 목표 선택',
-              onCancel: () => Navigator.pop(context, false),
-              onAction: () => Navigator.pop(context, true),
-            )
-          else
-            AppActionButton(
-              '목표 없이 분석',
+          DialogActions([
+            DialogChoice(
+              child: const Text('목표 없이 분석'),
               onPressed: () => Navigator.pop(context, false),
             ),
+            if (goal?.status == AnalysisStatus.done) DialogChoice(
+              child: const Text('이 목표 선택'),
+              onPressed: () => Navigator.pop(context, true),
+              primary: true,
+            ),
+          ]),
         ],
       ),
     );

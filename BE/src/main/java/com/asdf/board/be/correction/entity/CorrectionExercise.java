@@ -36,6 +36,18 @@ public class CorrectionExercise {
     @Column(name = "media_url", length = 500)
     private String mediaUrl;
 
+    @Column(name = "steps", columnDefinition = "text")
+    private String steps;
+
+    @Column(name = "caution", length = 200)
+    private String caution;
+
+    @Column(name = "hold_seconds")
+    private Integer holdSeconds;
+
+    @Column(name = "minutes")
+    private Integer minutes;
+
     @Column(name = "is_active", nullable = false)
     private Boolean isActive;
 

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/app_icon.dart';
 import '../widgets/design_reference_page.dart';
 import 'app_colors.dart';
 
@@ -42,6 +43,9 @@ abstract final class AppTheme {
       labelMedium: ReferenceStyle.text(12, 18),
       labelSmall: ReferenceStyle.text(11, 17),
     ),
+    actionIconTheme: ActionIconThemeData(
+      backButtonIconBuilder: (_) => const AppIcon(Icons.arrow_back_rounded),
+    ),
     appBarTheme: AppBarTheme(
       backgroundColor: Colors.white,
       surfaceTintColor: Colors.transparent,
@@ -57,8 +61,9 @@ abstract final class AppTheme {
       backgroundColor: Colors.white,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
       actionsPadding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-      titleTextStyle: ReferenceStyle.text(20, 28, weight: FontWeight.w500),
+      titleTextStyle: ReferenceStyle.text(18, 26, weight: FontWeight.w500),
       contentTextStyle: ReferenceStyle.text(14, 21, color: AppColors.muted),
     ),
     bottomSheetTheme: const BottomSheetThemeData(
@@ -93,25 +98,20 @@ abstract final class AppTheme {
       style: FilledButton.styleFrom(
         backgroundColor: AppColors.primary,
         foregroundColor: Colors.white,
-        textStyle: ReferenceStyle.text(14, 21, weight: FontWeight.w500),
-        minimumSize: const Size(44, 48),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        disabledBackgroundColor: AppColors.soft,
+        disabledBackgroundColor: AppColors.border,
         disabledForegroundColor: AppColors.muted,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        textStyle: ReferenceStyle.text(15, 23, weight: FontWeight.w500),
+        minimumSize: const Size(44, 54),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
-        backgroundColor: Colors.white,
         foregroundColor: AppColors.primary,
-        disabledForegroundColor: AppColors.muted,
-        disabledBackgroundColor: AppColors.soft,
+        minimumSize: const Size(44, 44),
         side: const BorderSide(color: AppColors.border),
-        minimumSize: const Size(44, 48),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         textStyle: ReferenceStyle.text(14, 21, weight: FontWeight.w500),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
     ),
     listTileTheme: ListTileThemeData(

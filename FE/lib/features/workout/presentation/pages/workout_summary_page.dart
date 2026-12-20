@@ -1,6 +1,5 @@
 import '../../../../ui/core/widgets/action_controls.dart';
 import '../../../../ui/core/theme/app_spacing.dart';
-import '../../../../ui/core/widgets/app_icon.dart';
 import 'package:flutter/material.dart';
 import '../../../../ui/core/widgets/design_reference_page.dart';
 import '../../../../ui/core/widgets/management_page.dart';
@@ -10,6 +9,7 @@ import '../workout_dependencies.dart';
 import '../workout_summary_view_model.dart';
 import '../../data/workout_completion.dart';
 import '../../data/workout_repository.dart';
+import '../widgets/completion_hero.dart';
 import 'workout_page.dart';
 
 class WorkoutSummaryPage extends StatefulWidget {
@@ -89,12 +89,13 @@ class _WorkoutSummaryPageState extends State<WorkoutSummaryPage> {
                 vertical: AppSpacing.medium,
               ),
               children: [
-                AppIcon(
-                  model.routineDone
-                      ? Icons.emoji_events_outlined
-                      : Icons.check_circle_outline_rounded,
-                  size: 36,
-                  color: ReferenceStyle.blue,
+                CompletionHero(
+                  tier: widget.result.personalRecord
+                      ? CompletionTier.record
+                      : model.routineDone
+                      ? CompletionTier.routine
+                      : CompletionTier.quiet,
+                  gems: widget.result.gemsEarned,
                 ),
                 const SizedBox(height: 16),
                 Text(

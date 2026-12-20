@@ -29,13 +29,13 @@ abstract interface class AnalysisRepository {
     int? sidePhotoId,
     int? goalId,
   });
+  Future<AnalysisTicket> startText({
+    required String text,
+    int? goalId,
+  });
   Future<BodyAnalysis> detail(int id);
   Future<AnalysisPageData> history({int page = 1});
   Future<AnalysisUsage?> usage();
   Future<AnalysisGoal?> goal();
   Future<List<AnalysisRoutine>> generateRoutines(int analysisId);
-}
-
-abstract interface class TextAnalysisRepository {
-  Future<AnalysisTicket> startText(String text);
 }

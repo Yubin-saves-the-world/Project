@@ -49,6 +49,9 @@ class ServerPhotoRepository implements PhotoRepository {
   }
 
   @override
+  Future<Uint8List> image(int id) => api.download(ApiContract.photoImage(id));
+
+  @override
   Future<void> delete(int id) async {
     await api.send('DELETE', ApiContract.photo(id));
   }

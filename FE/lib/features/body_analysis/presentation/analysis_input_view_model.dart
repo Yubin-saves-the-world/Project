@@ -4,7 +4,6 @@ import '../../photos/data/models/selected_photo.dart';
 import '../../photos/data/models/body_photo.dart';
 import '../../photos/data/photo_preparer.dart';
 import '../data/models/analysis_input.dart';
-import '../data/analysis_repository.dart';
 import '../data/models/body_analysis.dart';
 import 'analysis_dependencies.dart';
 import 'analysis_form_controller.dart';
@@ -243,12 +242,9 @@ class AnalysisInputViewModel extends ChangeNotifier
       }
       final AnalysisTicket ticket;
       if (textMode) {
-        final repository = dependencies.repository;
-        if (repository is! TextAnalysisRepository) {
-          throw StateError('분석을 시작할 수 없어요. 잠시 후 다시 시도해 주세요.');
-        }
-        ticket = await (repository as TextAnalysisRepository).startText(
-          analysis.text.trim(),
+        ticket = await dependencies.repository.startText(
+          text: analysis.text.trim(),
+          goalId: selectedGoal?.id,
         );
       } else {
         final front = await _upload(analysis.front!, BodyPhotoSide.front);

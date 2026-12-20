@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'dart:async';
 import 'dart:convert';
 
@@ -5,6 +6,19 @@ import 'package:http/http.dart' as http;
 
 import '../../features/auth/data/token_store.dart';
 import 'api_contract.dart';
+
+DateTime? _jwtExpiry(String token) {
+  try {
+    final parts = token.split('.');
+    if (parts.length != 3) return null;
+    final payload = parts[1];
+    final padded = payload + '=' * ((4 - payload.length % 4) % 4);
+    final decoded = jsonDecode(utf8.decode(base64Url.decode(padded)));
+    final exp = decoded['exp'];
+    if (exp is int) return DateTime.fromMillisecondsSinceEpoch(exp * 1000);
+  } catch (_) {}
+  return null;
+}
 
 class ApiRequestError extends StateError {
   ApiRequestError(this.failure) : super(failure.displayMessage);
@@ -40,18 +54,65 @@ class ApiClient {
     _expiredToken = null;
   }
 
+  Future<void> _tryRefresh(String token) async {
+    final expiry = _jwtExpiry(token);
+    if (expiry == null) return;
+    final remaining = expiry.difference(DateTime.now());
+    if (remaining.inDays > 3) return;
+    try {
+      final request = http.Request('POST', Uri.parse('$_baseUrl${ApiContract.refresh}'))
+        ..headers.addAll(ApiContract.jsonHeaders(token));
+      final result = await (() async => http.Response.fromStream(await _client.send(request)))()
+          .timeout(timeout);
+      if (result.statusCode == 200) {
+        final body = jsonDecode(utf8.decode(result.bodyBytes));
+        final newToken = body['access_token'] as String?;
+        if (newToken != null && newToken != token) await tokens.write(newToken);
+      }
+    } catch (_) {}
+  }
+
   Future<Map<String, dynamic>?> send(
     String method,
     String path, {
     Map<String, dynamic>? body,
     bool authorized = true,
+    Duration? timeout,
+    Map<String, String>? headers,
   }) async {
     if (authorized) beforeAuthorizedRequest?.call(method, path);
-    final token = authorized ? await tokens.read() : null;
+    var token = authorized ? await tokens.read() : null;
+    if (token != null) await _tryRefresh(token);
+    token = authorized ? await tokens.read() : null;
     final request = http.Request(method, Uri.parse('$_baseUrl$path'))
       ..headers.addAll(ApiContract.jsonHeaders(token));
+    if (headers != null) request.headers.addAll(headers);
     if (body != null) request.body = jsonEncode(body);
-    return _send(request, token);
+    return _send(request, token, timeout);
+  }
+
+  Future<Uint8List> download(String path) async {
+    beforeAuthorizedRequest?.call('GET', path);
+    var token = await tokens.read();
+    if (token != null) await _tryRefresh(token);
+    token = await tokens.read();
+    final request = http.Request('GET', Uri.parse('$_baseUrl$path'))
+      ..headers.addAll(ApiContract.jsonHeaders(token));
+    final http.Response response;
+    try {
+      response = await (() async => http.Response.fromStream(
+        await _client.send(request),
+      ))().timeout(timeout);
+    } on TimeoutException {
+      throw StateError('서버 응답이 늦어요. 잠시 후 다시 시도해 주세요.');
+    } on http.ClientException {
+      throw StateError('서버에 연결하지 못했어요. 네트워크를 확인해 주세요.');
+    }
+    if (response.statusCode == 401 && token != null) await _expire(token);
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      return response.bodyBytes;
+    }
+    throw StateError('파일을 불러오지 못했어요.');
   }
 
   Future<Map<String, dynamic>?> upload(
@@ -77,13 +138,14 @@ class ApiClient {
 
   Future<Map<String, dynamic>?> _send(
     http.BaseRequest request,
-    String? token,
-  ) async {
+    String? token, [
+    Duration? limit,
+  ]) async {
     final http.Response response;
     try {
       response = await (() async => http.Response.fromStream(
         await _client.send(request),
-      ))().timeout(timeout);
+      ))().timeout(limit ?? timeout);
     } on TimeoutException {
       throw StateError('서버 응답이 늦어요. 잠시 후 다시 시도해 주세요.');
     } on http.ClientException {

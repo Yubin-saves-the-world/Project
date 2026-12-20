@@ -12,12 +12,16 @@ class WorkoutCompletion {
     this.total,
     this.routineStatus,
     this.memo,
+    this.gemsEarned,
+    this.personalRecord = false,
   });
   final int id, seconds, sets;
   final DateTime completedAt;
   final num volume;
   final int? done, total;
   final String? routineStatus, memo;
+  final int? gemsEarned;
+  final bool personalRecord;
   factory WorkoutCompletion.fromJson(Map<String, dynamic> j, {String? memo}) {
     final progress = j['routine_progress'] as Map?;
     return WorkoutCompletion(
@@ -30,6 +34,8 @@ class WorkoutCompletion {
       total: progress?['total'] as int?,
       routineStatus: j['routine_status'] as String?,
       memo: memo,
+      gemsEarned: (j['gems_earned'] as num?)?.toInt(),
+      personalRecord: j['personal_record'] == true,
     );
   }
   factory WorkoutCompletion.fromLog(WorkoutLog log) {

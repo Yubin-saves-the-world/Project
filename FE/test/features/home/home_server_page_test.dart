@@ -1,6 +1,5 @@
 import 'package:fe/features/workout/presentation/workout_dependencies.dart';
 import 'package:fe/features/home/data/models/server_home_data.dart';
-import 'package:fe/ui/core/widgets/action_controls.dart';
 import '../../fakes/fake_workout_repository.dart';
 import '../../fakes/fake_exercise_repository.dart';
 import 'package:flutter/material.dart';
@@ -81,10 +80,10 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('체형 분석하기'));
-      await tester.tap(find.text('체형 분석하기'));
+      await tester.ensureVisible(find.text('체형 분석하고 루틴 받기'));
+      await tester.tap(find.text('체형 분석하고 루틴 받기'));
       expect(analysisOpened, 1);
-      expect(find.widgetWithText(AppActionButton, '직접 일정 만들기'), findsOneWidget);
+      expect(find.text('직접 일정 만들기'), findsOneWidget);
       for (final id in [91, 92]) {
         final row = find.byKey(ValueKey('home-resume-$id'));
         await tester.ensureVisible(row);
@@ -245,7 +244,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('체형 분석하기'));
+    await tester.tap(find.text('체형 분석하고 루틴 받기'));
     expect(analyses, 1);
     await tester.pumpWidget(const SizedBox());
     api.error = StateError('네트워크 오류');

@@ -151,13 +151,15 @@ void main() {
             200,
           );
         }
-        return http.Response(
-          jsonEncode({
-            'code': 'INTERNAL_ERROR',
-            'message': '조회 테스트',
-            'status': 500,
-            'fields': null,
-          }),
+        return http.Response.bytes(
+          utf8.encode(
+            jsonEncode({
+              'code': 'INTERNAL_ERROR',
+              'message': '조회 테스트',
+              'status': 500,
+              'fields': null,
+            }),
+          ),
           500,
         );
       }),
