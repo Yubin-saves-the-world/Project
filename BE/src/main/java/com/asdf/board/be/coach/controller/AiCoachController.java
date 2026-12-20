@@ -2,6 +2,7 @@ package com.asdf.board.be.coach.controller;
 
 import com.asdf.board.be.body.entity.BodyAnalysis;
 import com.asdf.board.be.body.repository.BodyAnalysisRepository;
+import com.asdf.board.be.coach.CoachGuide;
 import com.asdf.board.be.coach.CoachPrompt;
 import com.asdf.board.be.coach.CoachRecords;
 import com.asdf.board.be.partner.repository.StreakFreezeUseRepository;
@@ -89,6 +90,7 @@ public class AiCoachController {
         List<AiChatMessage> history = recent(chatRepository.findTop10ByUser_IdOrderByCreatedAtDesc(userId));
         String reply = CoachPrompt.fixedReply(content)
                 .or(() -> records(userId, today()).answer(content))
+                .or(() -> CoachGuide.answer(content))
                 .orElseGet(() -> askCoach(history, userId, content));
 
         AiChatMessage userMsg = chatRepository.save(AiChatMessage.builder()
@@ -129,7 +131,7 @@ public class AiCoachController {
         messages.add(Map.of("role", "user", "content", userContent));
 
         Map<String, Object> request = new LinkedHashMap<>();
-        request.put("system", CoachPrompt.system(buildMemberContext(userId)));
+        request.put("system", CoachPrompt.system(buildMemberContext(userId), CoachGuide.facts(userContent)));
         request.put("messages", messages);
 
         try {

@@ -175,6 +175,25 @@ class AiCoachServerTest {
     }
 
     @Test
+    void 자세_질문은_모델을_거치지_않고_정해_둔_설명을_준다() throws Exception {
+        assertThat(send("스쿼트 할 때 무릎은 어떻게 해야 해?")).contains("발끝과 같은 방향");
+        assertThat(send("데드리프트 할 때 허리는 어떻게 해?")).contains("곧게 유지");
+        assertThat(lastRequest).isEmpty();
+    }
+
+    @Test
+    void 운동_지식이_필요한_다른_질문에는_설명을_함께_보낸다() throws Exception {
+        send("스쿼트 하면 왜 허벅지만 힘들지?");
+
+        assertThat(lastRequest).contains("[운동 지식]").contains("발끝과 같은 방향");
+    }
+
+    @Test
+    void 자세를_물어도_아프다고_하면_쉬라고_한다() throws Exception {
+        assertThat(send("스쿼트 자세 하면 무릎이 아파")).contains("병원");
+    }
+
+    @Test
     void 통증_답변도_대화에_저장된다() throws Exception {
         send("어깨가 너무 아파");
 

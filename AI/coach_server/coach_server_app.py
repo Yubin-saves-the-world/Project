@@ -22,6 +22,8 @@ GUARD = (
     '- 한국어로만, 두세 문장으로 답합니다.'
 )
 
+EMOJI = re.compile('[\U0001F000-\U0001FAFF\u2600-\u27BF\uFE0F\u200D]')
+
 state = {}
 app = FastAPI(title='MOVID coach (Ollama)')
 
@@ -85,7 +87,7 @@ def chat(req: ChatRequest):
     try:
         result = call_ollama('/api/chat', {
             'model': MODEL_ID, 'messages': messages, 'stream': False, 'think': False, 'keep_alive': KEEP_ALIVE,
-            'options': {'num_predict': req.max_new_tokens, 'temperature': 0.7, 'top_p': 0.8, 'top_k': 20}})
+            'options': {'num_predict': req.max_new_tokens, 'temperature': 0.3, 'top_p': 0.8, 'top_k': 20}})
     except urllib.error.HTTPError as exc:
         raise HTTPException(502, detail={'code': 'OLLAMA_ERROR', 'message': f'모델 서버 오류({exc.code})'}) from exc
     except (urllib.error.URLError, OSError) as exc:
@@ -93,6 +95,7 @@ def chat(req: ChatRequest):
     text = re.sub(r'<think>.*?</think>', '', result.get('message', {}).get('content', ''), flags=re.S).strip()
     if result.get('done_reason') == 'length':
         text = trim_to_sentence(text)
+    text = EMOJI.sub('', text).strip()
     if not text:
         raise HTTPException(502, detail={'code': 'EMPTY_REPLY', 'message': '모델이 빈 답변을 반환했어요.'})
     return {'reply': text, 'model': MODEL_ID, 'seconds': round(time.perf_counter() - started, 1)}
